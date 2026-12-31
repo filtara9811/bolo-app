@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'patti_ctl.dart';
 import 'theme.dart';
+import 'upi_edit.dart';
 import 'wallet.dart';
 
 /// ऐप 1: QR और पैसे — कई UPI ID, Wi-Fi/लिंक/फ़ोन QR, पैसा मिलने की आवाज़
@@ -52,13 +53,12 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
 
   Future<void> _act() async {
     final a = widget.action;
-    if (a == null) {
-      if (w.upis.isEmpty) _editUpi(null);
-      return;
-    }
+    if (a == null) return;
     await Future.delayed(const Duration(milliseconds: 350));
     if (!mounted) return;
     if (a == 'addUpi') _editUpi(null);
+    if (a == 'scan') _editUpi(null, 'scan');
+    if (a == 'gallery') _editUpi(null, 'gallery');
     if (a.startsWith('edit:')) _editUpi(int.tryParse(a.substring(5)));
     if (a == 'extra') _addExtra();
     if (a == 'share') _share();
@@ -82,53 +82,19 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
     }
   }
 
-  // ───── UPI ID जोड़ें / बदलें ─────
-  Future<void> _editUpi(int? i) async {
+  // ───── UPI ID जोड़ें / बदलें (पूरा पेज: कैमरा, गैलरी, जाँचें, निशान) ─────
+  Future<void> _editUpi(int? i, [String? start]) async {
     final old = i != null && i < w.upis.length ? w.upis[i] : null;
-    final upiC = TextEditingController(text: old?.upi ?? '');
-    final nameC = TextEditingController(text: old?.name ?? (w.upis.isNotEmpty ? w.upis.first.name : ''));
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(builder: (c, set) {
-        final good = RegExp(r'^[\w.\-]{2,}@[a-zA-Z]{2,}$').hasMatch(upiC.text.trim());
-        final m = markOf(upiC.text.trim());
-        return AlertDialog(
-          backgroundColor: B.panel,
-          title: Text(old == null ? 'नई UPI ID' : 'UPI ID बदलें', style: const TextStyle(color: B.gold2)),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-              controller: upiC,
-              autofocus: true,
-              keyboardType: TextInputType.emailAddress,
-              style: const TextStyle(color: B.txt),
-              decoration: InputDecoration(labelText: 'UPI ID', hintText: 'जैसे 98xxxxxx@ybl', helperText: good ? m.name : null),
-              onChanged: (_) => set(() {}),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: nameC,
-              style: const TextStyle(color: B.txt),
-              decoration: const InputDecoration(labelText: 'दुकान का नाम', hintText: 'जैसे Filtara Fashion'),
-            ),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('रद्द करें')),
-            FilledButton(
-              onPressed: good ? () => Navigator.pop(c, true) : null,
-              style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold),
-              child: const Text('सेव करें'),
-            ),
-          ],
-        );
-      }),
+    final r = await Navigator.push<UpiAcc>(
+      context,
+      MaterialPageRoute(builder: (_) => UpiEditPage(initial: old, start: start, shop: w.upis.isNotEmpty ? w.upis.first.name : '')),
     );
-    if (ok != true) return;
+    if (r == null) return;
     setState(() {
-      final u = UpiAcc(upiC.text.trim(), nameC.text.trim());
       if (old != null) {
-        w.upis[i!] = u;
+        w.upis[i!] = r;
       } else {
-        w.upis.add(u);
+        w.upis.add(r);
         w.sel = w.upis.length - 1;
       }
     });
@@ -241,7 +207,9 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
       ),
       body: !ready
           ? const SizedBox()
-          : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 30), children: [
+          : w.upis.isEmpty
+              ? _welcome()
+              : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 30), children: [
               if (c != null) ...[
                 _card(c),
                 const SizedBox(height: 10),
@@ -249,9 +217,8 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
                 const SizedBox(height: 12),
                 GoldButton('WhatsApp पर भेजें / सेव करें', onTap: _share),
               ],
-              _title('मेरी UPI ID', Icons.account_balance_wallet_outlined),
-              for (int i = 0; i < w.upis.length; i++) _upiTile(i),
-              _addBtn('नई UPI ID जोड़ें', () => _editUpi(null)),
+              _title('UPI ID', Icons.account_balance_wallet_outlined),
+              _upiField(),
               _title('दूसरे QR (पॉपअप में खिसकाकर)', Icons.qr_code_2_rounded),
               for (int i = 0; i < w.extras.length; i++) _extraTile(i),
               _addBtn('Wi-Fi / लिंक / फ़ोन QR जोड़ें', _addExtra),
@@ -285,55 +252,211 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
         ),
       );
 
-  Widget _badge(Mark m, double s) => Container(
-        width: s,
-        height: s,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: m.color, borderRadius: BorderRadius.circular(s * 0.28)),
-        child: m.bank
-            ? Icon(Icons.account_balance_outlined, size: s * 0.56, color: Colors.white)
-            : Text(m.short, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: s * 0.42)),
-      );
-
-  Widget _upiTile(int i) {
-    final u = w.upis[i];
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: i == w.sel ? B.goldDeep : B.line)),
-      child: ListTile(
-        onTap: () async {
-          setState(() => w.sel = i);
-          await w.save();
-        },
-        leading: _badge(u.mark, 36),
-        title: Text(i == 0 ? '${u.mark.name} · मुख्य' : u.mark.name, style: const TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
-        subtitle: Text('${u.upi}${u.name.isEmpty ? '' : ' · ${u.name}'}', style: const TextStyle(color: B.dim, fontSize: 12.5)),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (i == w.sel) const Icon(Icons.check_circle_rounded, color: B.ok, size: 20),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert_rounded, color: B.dim),
-            color: B.panel2,
-            onSelected: (v) async {
-              if (v == 'e') _editUpi(i);
-              if (v == 'd') _deleteUpi(i);
-              if (v == 'm') {
-                setState(() {
-                  w.upis.insert(0, w.upis.removeAt(i));
-                  w.sel = 0;
-                });
-                await w.save();
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'e', child: _MenuRow(Icons.edit_outlined, 'Edit')),
-              PopupMenuItem(value: 'm', child: _MenuRow(Icons.star_outline_rounded, 'मुख्य बनाएँ')),
-              PopupMenuItem(value: 'd', child: _MenuRow(Icons.delete_outline_rounded, 'Delete', red: true)),
-            ],
+  // UPI ID वाली जगह: टैप = सारी ID की शीट · कैमरा = QR से जोड़ें
+  Widget _upiField() {
+    final u = w.cur!;
+    return InkWell(
+      onTap: _sheet,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+        decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: B.line)),
+        child: Row(children: [
+          UpiBadge(u, size: 36),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(u.upi, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: B.txt, fontSize: 15.5)),
+              Text.rich(TextSpan(children: [
+                TextSpan(text: '${u.mark.name} · '),
+                TextSpan(text: u.ok ? '✓ नाम जाँचा' : 'नाम नहीं जाँचा', style: TextStyle(color: u.ok ? B.ok : B.gold)),
+              ]), style: const TextStyle(color: B.dim, fontSize: 12)),
+            ]),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+            decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(12), border: Border.all(color: B.goldDeep)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('${w.upis.length} ID', style: const TextStyle(color: B.gold2, fontWeight: FontWeight.w700, fontSize: 12.5)),
+              const Icon(Icons.expand_more_rounded, color: B.gold2, size: 18),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          GestureDetector(
+            onTap: () => _editUpi(null, 'scan'),
+            child: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(12)),
+              child: const Icon(Icons.photo_camera_outlined, color: B.onGold, size: 20),
+            ),
           ),
         ]),
       ),
     );
   }
+
+  // नीचे की शीट: कैमरा / गैलरी + सारी UPI ID
+  Future<void> _sheet() async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: B.panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (sc) => StatefulBuilder(builder: (sc, set) {
+        Future<void> go(Future<void> Function() f) async {
+          Navigator.pop(sc);
+          await f();
+        }
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: B.line, borderRadius: BorderRadius.circular(2)))),
+              const SizedBox(height: 12),
+              Row(children: [
+                const Text('मेरी UPI ID', style: TextStyle(color: B.gold2, fontSize: 17, fontWeight: FontWeight.w700)),
+                const Spacer(),
+                IconButton(onPressed: () => Navigator.pop(sc), icon: const Icon(Icons.close_rounded, color: B.dim)),
+              ]),
+              Row(children: [
+                Expanded(child: _sheetBtn(Icons.photo_camera_outlined, 'कैमरे से QR स्कैन', () => go(() => _editUpi(null, 'scan')))),
+                const SizedBox(width: 10),
+                Expanded(child: _sheetBtn(Icons.image_outlined, 'गैलरी से QR फ़ोटो', () => go(() => _editUpi(null, 'gallery')))),
+              ]),
+              const SizedBox(height: 6),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(sc).size.height * 0.45),
+                child: SingleChildScrollView(
+                  child: Column(children: [
+                    for (int i = 0; i < w.upis.length; i++)
+                      InkWell(
+                        onTap: () async {
+                          setState(() => w.sel = i);
+                          await w.save();
+                          if (sc.mounted) Navigator.pop(sc);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: B.line))),
+                          child: Row(children: [
+                            UpiBadge(w.upis[i], size: 34),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(i == 0 ? '${w.upis[i].mark.name} · मुख्य' : w.upis[i].mark.name,
+                                    style: const TextStyle(color: B.txt, fontWeight: FontWeight.w600, fontSize: 14)),
+                                Text(w.upis[i].upi, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: B.dim, fontSize: 12)),
+                              ]),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: (w.upis[i].ok ? B.ok : B.gold).withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(w.upis[i].ok ? '✓ नाम सही' : 'जाँचें',
+                                  style: TextStyle(color: w.upis[i].ok ? B.ok : B.gold, fontSize: 11)),
+                            ),
+                            if (i == w.sel) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.check_circle_outline_rounded, color: B.ok, size: 20)),
+                            PopupMenuButton<String>(
+                              icon: const Icon(Icons.more_vert_rounded, color: B.dim),
+                              color: B.panel2,
+                              onSelected: (v) async {
+                                if (v == 'e') return go(() => _editUpi(i));
+                                if (v == 'd') await _deleteUpi(i);
+                                if (v == 'm') {
+                                  setState(() {
+                                    w.upis.insert(0, w.upis.removeAt(i));
+                                    w.sel = 0;
+                                  });
+                                  await w.save();
+                                }
+                                set(() {});
+                                if (w.upis.isEmpty && sc.mounted) Navigator.pop(sc);
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(value: 'e', child: _MenuRow(Icons.edit_outlined, 'Edit / जाँचें')),
+                                PopupMenuItem(value: 'm', child: _MenuRow(Icons.star_outline_rounded, 'मुख्य बनाएँ')),
+                                PopupMenuItem(value: 'd', child: _MenuRow(Icons.delete_outline_rounded, 'Delete', red: true)),
+                              ],
+                            ),
+                          ]),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 10),
+              _addBtn('हाथ से UPI ID लिखें', () => go(() => _editUpi(null))),
+            ]),
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _sheetBtn(IconData i, String t, VoidCallback onTap) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.line)),
+          child: Column(children: [
+            Icon(i, color: B.gold, size: 26),
+            const SizedBox(height: 5),
+            Text(t, style: const TextStyle(color: B.txt, fontSize: 12.5)),
+          ]),
+        ),
+      );
+
+  // पहली बार: सिर्फ़ 2 कदम
+  Widget _welcome() => ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 30), children: [
+        const Center(child: BoloLogo(size: 56)),
+        const SizedBox(height: 12),
+        const Text('बोलो में आपका स्वागत है', textAlign: TextAlign.center, style: TextStyle(color: B.gold2, fontSize: 21, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        const Text('बस 2 कदम — फिर पैसा लेना शुरू', textAlign: TextAlign.center, style: TextStyle(color: B.dim)),
+        const SizedBox(height: 22),
+        _step('1', 'अपना QR जोड़ें', 'दुकान का QR स्कैन करें — UPI ID और नाम अपने आप भर जाएँगे', Icons.photo_camera_outlined, 'QR स्कैन करें',
+            () => _editUpi(null, 'scan'),
+            extra: TextButton(onPressed: () => _editUpi(null), child: const Text('या हाथ से UPI ID लिखें', style: TextStyle(color: B.gold)))),
+        _step('2', 'पैसा मिलने की आवाज़', '"आपको 500 रुपये प्राप्त हुए" — हर भुगतान पर बोलेगा और हिसाब रखेगा', Icons.notifications_active_outlined,
+            w.listenOn ? '✓ चालू है' : 'चालू करें', _openListenSettings,
+            done: w.listenOn),
+      ]);
+
+  Widget _step(String n, String t, String s, IconData i, String btn, VoidCallback onTap, {Widget? extra, bool done = false}) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: B.line)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(shape: BoxShape.circle, gradient: done ? null : B.goldGrad, color: done ? B.ok : null),
+            child: done ? const Icon(Icons.check_rounded, size: 18, color: B.ink) : Text(n, style: const TextStyle(color: B.onGold, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(t, style: const TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 15.5)),
+              const SizedBox(height: 3),
+              Text(s, style: const TextStyle(color: B.dim, fontSize: 12.5, height: 1.4)),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: onTap,
+                style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold),
+                icon: Icon(i, size: 18),
+                label: Text(btn, style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              if (extra != null) extra,
+            ]),
+          ),
+        ]),
+      );
 
   Widget _extraTile(int i) {
     final e = w.extras[i];
@@ -395,7 +518,7 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-            child: BadgeQr(data: w.upiLink(), badge: m.short, color: m.color, size: 220),
+            child: BadgeQr(data: w.upiLink(), badge: m.short, color: m.color, img: c.hasImg ? c.img : '', size: 220),
           ),
           const SizedBox(height: 8),
           Text(c.upi, style: const TextStyle(fontSize: 11.5, color: Color(0xFF8A7B5C))),

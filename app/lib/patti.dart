@@ -354,7 +354,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: _edge)),
           child: Column(children: [
-            Expanded(child: Center(child: BadgeQr(data: w.upiLink(), badge: m.short, color: m.color))),
+            Expanded(child: Center(child: BadgeQr(data: w.upiLink(), badge: m.short, color: m.color, img: c.hasImg ? c.img : ''))),
             const SizedBox(height: 2),
             Text(c.upi, style: const TextStyle(fontSize: 10, color: _muted, letterSpacing: 0.2)),
             const SizedBox(height: 5),
@@ -367,7 +367,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(color: B.cream, borderRadius: BorderRadius.circular(11), border: Border.all(color: _edge)),
                 child: Row(children: [
-                  _badge(m, 22),
+                  UpiBadge(c, size: 22),
                   const SizedBox(width: 7),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -429,21 +429,6 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         ),
         const SizedBox(height: 4),
       ]);
-
-  Widget _badge(Mark m, double s) => Container(
-        width: s,
-        height: s,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: m.color, borderRadius: BorderRadius.circular(s * 0.28)),
-        child: m.bank
-            ? Icon(Icons.account_balance_outlined, size: s * 0.58, color: Colors.white)
-            : FittedBox(
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Text(m.short, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                ),
-              ),
-      );
 
   // ───── नीचे सुनहरी कमाई पट्टी ─────
   Widget _earn() {
@@ -714,7 +699,13 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                   ),
                   const SizedBox(height: 10),
                   const Text('किस UPI ID पर पैसा लें?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Expanded(child: _scanBtn(Icons.photo_camera_outlined, 'कैमरे से QR', () => _openApp('qr:scan'))),
+                    const SizedBox(width: 8),
+                    Expanded(child: _scanBtn(Icons.image_outlined, 'गैलरी से QR', () => _openApp('qr:gallery'))),
+                  ]),
+                  const SizedBox(height: 2),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 300),
                     child: SingleChildScrollView(
@@ -744,6 +735,19 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     );
   }
 
+  Widget _scanBtn(IconData i, String t, VoidCallback onTap) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
+          child: Column(children: [
+            Icon(i, size: 20, color: const Color(0xFF8A6A22)),
+            const SizedBox(height: 3),
+            Text(t, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _ink)),
+          ]),
+        ),
+      );
+
   Widget _upiRow(int i) {
     final u = w.upis[i];
     final m = u.mark;
@@ -762,13 +766,19 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
           child: Row(children: [
-            _badge(m, 30),
+            UpiBadge(u, size: 30),
             const SizedBox(width: 9),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(i == 0 ? '${m.name} · मुख्य' : m.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
                 Text(u.upi, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: _muted)),
               ]),
+            ),
+            Container(
+              margin: const EdgeInsets.only(right: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(color: (u.ok ? _green : B.goldDeep).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(7)),
+              child: Text(u.ok ? '✓ नाम सही' : 'जाँचें', style: TextStyle(fontSize: 9.5, color: u.ok ? _green : const Color(0xFF8A6A22))),
             ),
             if (i == w.sel) const Icon(Icons.check_circle_rounded, size: 18, color: _green),
             GestureDetector(

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -36,12 +37,23 @@ Mark markOf(String upi) {
 /// किस ऐप के भुगतान की सूचना — हिस्ट्री का फ़िल्टर
 String appKeyOf(String upi) => markOf(upi).name;
 
+/// हाथ से चुना निशान (mk): '' अपने आप · pe pt gp bh am bank · img = अपनी फ़ोटो
+const kMarks = {'pe': _pe, 'pt': _pt, 'gp': _gp, 'bh': _bh, 'am': _am};
+
 class UpiAcc {
-  String upi, name;
-  UpiAcc(this.upi, this.name);
-  Map<String, dynamic> toJson() => {'u': upi, 'n': name};
-  static UpiAcc from(Map m) => UpiAcc('${m['u'] ?? ''}', '${m['n'] ?? ''}');
-  Mark get mark => markOf(upi);
+  String upi, name, mk, img;
+  bool ok; // नाम जाँचा गया
+  UpiAcc(this.upi, this.name, {this.mk = '', this.img = '', this.ok = false});
+  Map<String, dynamic> toJson() => {'u': upi, 'n': name, 'mk': mk, 'img': img, 'ok': ok};
+  static UpiAcc from(Map m) => UpiAcc('${m['u'] ?? ''}', '${m['n'] ?? ''}',
+      mk: '${m['mk'] ?? ''}', img: '${m['img'] ?? ''}', ok: m['ok'] == true);
+  Mark get mark {
+    if (kMarks.containsKey(mk)) return kMarks[mk]!;
+    if (mk == 'bank') return const Mark('बैंक', '', Color(0xFF8A4B1C), true);
+    return markOf(upi);
+  }
+
+  bool get hasImg => mk == 'img' && img.isNotEmpty;
 }
 
 /// UPI के अलावा QR: Wi-Fi, लिंक, फ़ोन
@@ -197,7 +209,8 @@ class BadgeQr extends StatelessWidget {
   final IconData? icon;
   final Color color;
   final double? size;
-  const BadgeQr({super.key, required this.data, required this.badge, required this.color, this.icon, this.size});
+  final String img; // अपनी फ़ोटो (बीच में)
+  const BadgeQr({super.key, required this.data, required this.badge, required this.color, this.icon, this.size, this.img = ''});
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (_, c) {
@@ -220,7 +233,13 @@ class BadgeQr extends StatelessWidget {
             height: bs + 6,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(bs * 0.32)),
-            child: Container(
+            child: img.isNotEmpty
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(bs * 0.28),
+                    child: Image.file(File(img), width: bs, height: bs, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => SizedBox(width: bs, height: bs)),
+                  )
+                : Container(
               width: bs,
               height: bs,
               alignment: Alignment.center,
@@ -250,4 +269,49 @@ String dayName(DateTime d) {
   if (diff == 0) return 'Today';
   if (diff == 1) return 'Yesterday';
   return '${d.day} ${_mon[d.month - 1]}${d.year != n.year ? ' ${d.year}' : ''}';
+}
+
+/// QR से UPI ID और नाम निकालें (upi://pay?pa=..&pn=..)
+(String, String)? parseUpiQr(String raw) {
+  try {
+    final t = raw.trim();
+    if (!t.toLowerCase().startsWith('upi:')) {
+      if (RegExp(r'^[\w.\-]{2,}@[a-zA-Z]{2,}$').hasMatch(t)) return (t, '');
+      return null;
+    }
+    final u = Uri.parse(t.replaceFirst(RegExp('^upi:', caseSensitive: false), 'upi:'));
+    final pa = u.queryParameters['pa'] ?? '';
+    if (!pa.contains('@')) return null;
+    return (pa, (u.queryParameters['pn'] ?? '').trim());
+  } catch (_) {
+    return null;
+  }
+}
+
+/// मुखौटा: छोटा गोल निशान (ऐप का अक्षर / बैंक / अपनी फ़ोटो)
+class UpiBadge extends StatelessWidget {
+  final UpiAcc u;
+  final double size;
+  const UpiBadge(this.u, {super.key, this.size = 30});
+  @override
+  Widget build(BuildContext context) {
+    final m = u.mark;
+    final r = BorderRadius.circular(size * 0.28);
+    if (u.hasImg) {
+      return ClipRRect(
+        borderRadius: r,
+        child: Image.file(File(u.img), width: size, height: size, fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => SizedBox(width: size, height: size)),
+      );
+    }
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: m.color, borderRadius: r),
+      child: m.bank
+          ? Icon(Icons.account_balance_outlined, size: size * 0.56, color: Colors.white)
+          : Text(m.short, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.42)),
+    );
+  }
 }
