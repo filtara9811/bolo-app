@@ -160,9 +160,13 @@ class Wallet {
     final u = a ?? cur;
     if (u == null) return '';
     final am = amount ?? amt;
-    final q = <String, String>{'pa': u.upi, 'pn': u.name.isEmpty ? 'दुकान' : u.name, 'cu': 'INR'};
+    // हर UPI ऐप समझे: खाली जगह %20 (+ नहीं), नाम सिर्फ़ अंग्रेज़ी अक्षर
+    var pn = u.name.replaceAll(RegExp(r'[^A-Za-z0-9 .&-]'), '').trim();
+    if (pn.isEmpty) pn = 'Shop';
+    final q = <String, String>{'pa': u.upi.trim(), 'pn': pn};
     if (am > 0) q['am'] = am.toStringAsFixed(2);
-    return Uri(scheme: 'upi', host: 'pay', queryParameters: q).toString();
+    q['cu'] = 'INR';
+    return 'upi://pay?${q.entries.map((e) => '${e.key}=${Uri.encodeComponent(e.value).replaceAll('%40', '@')}').join('&')}';
   }
 
   /// चुनी अवधि के भुगतान (0 आज, 1 कल, 2 हफ़्ता, 3 महीना)
@@ -215,7 +219,8 @@ class BadgeQr extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (_, c) {
       final s = size ?? (c.maxWidth < c.maxHeight ? c.maxWidth : c.maxHeight);
-      final bs = s * 0.19;
+      final bs = s * 0.15;
+      final qz = s * 0.06; // चारों ओर सफ़ेद किनारा — स्कैन पक्का
       return SizedBox(
         width: s,
         height: s,
@@ -224,7 +229,7 @@ class BadgeQr extends StatelessWidget {
             data: data,
             version: QrVersions.auto,
             size: s,
-            padding: EdgeInsets.zero,
+            padding: EdgeInsets.all(qz),
             errorCorrectionLevel: QrErrorCorrectLevel.H,
             backgroundColor: Colors.white,
           ),

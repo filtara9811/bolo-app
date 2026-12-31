@@ -6,8 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 const kAppId = 'com.filipra.bolo';
 const kActivity = 'com.filipra.bolo.MainActivity';
 const kSmallW = 56, kSmallH = 72; // किनारे की पट्टी (नारंगी पट्टी जितनी)
-const kPanelW = 292; // पॉपअप, पट्टी के बगल में
-const kOpenW = kPanelW + kSmallW, kOpenH = 560; // टैप = पॉपअप + पट्टी
+const kPanelW = 262; // पॉपअप, पट्टी के बगल में
+const kOpenW = kPanelW + kSmallW, kOpenH = 500; // टैप = पॉपअप + पट्टी
 const kRaniW = kPanelW + kSmallW, kRaniH = 470; // दबाकर रखें = रानी + पट्टी
 
 class Patti {

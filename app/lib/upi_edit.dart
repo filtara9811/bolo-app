@@ -109,11 +109,7 @@ class _UpiEditPageState extends State<UpiEditPage> with WidgetsBindingObserver {
 
   Future<void> _check() async {
     if (!_good) return;
-    final link = Uri(scheme: 'upi', host: 'pay', queryParameters: {
-      'pa': upiC.text.trim(),
-      'pn': nameC.text.trim().isEmpty ? 'जाँच' : nameC.text.trim(),
-      'cu': 'INR',
-    }).toString();
+    final link = Wallet().upiLink(_acc, 0);
     try {
       askAfterCheck = true;
       await AndroidIntent(action: 'android.intent.action.VIEW', data: link, flags: const [Flag.FLAG_ACTIVITY_NEW_TASK]).launch();
@@ -343,11 +339,43 @@ class _ScanPageState extends State<ScanPage> {
               }
             }
           },
-          errorBuilder: (_, e, __) => const Center(
+          errorBuilder: (_, e, __) => Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('कैमरा नहीं खुला। सेटिंग में बोलो को कैमरे की अनुमति दें, या गैलरी से QR फ़ोटो चुनें।',
-                  textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.no_photography_outlined, color: B.gold2, size: 40),
+                const SizedBox(height: 10),
+                Text(
+                  e.errorCode == MobileScannerErrorCode.permissionDenied
+                      ? 'कैमरे की अनुमति नहीं मिली। नीचे "अनुमति दें" दबाकर बोलो को कैमरा चालू करें।'
+                      : 'कैमरा नहीं खुला। "दोबारा कोशिश" दबाएँ, या गैलरी से QR फ़ोटो चुनें।',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, height: 1.4),
+                ),
+                const SizedBox(height: 4),
+                Text('(${e.errorCode.name}${e.errorDetails?.message != null ? ': ${e.errorDetails!.message}' : ''})',
+                    textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                const SizedBox(height: 14),
+                Wrap(spacing: 10, children: [
+                  FilledButton(
+                    onPressed: () async {
+                      try {
+                        await c.stop();
+                      } catch (_) {}
+                      try {
+                        await c.start();
+                      } catch (_) {}
+                    },
+                    style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold),
+                    child: const Text('दोबारा कोशिश'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => const AndroidIntent(action: 'android.settings.APPLICATION_DETAILS_SETTINGS', data: 'package:com.filipra.bolo').launch(),
+                    style: OutlinedButton.styleFrom(foregroundColor: B.gold2, side: const BorderSide(color: B.goldDeep)),
+                    child: const Text('अनुमति दें'),
+                  ),
+                ]),
+              ]),
             ),
           ),
         ),

@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 import 'patti_ctl.dart';
 import 'theme.dart';
 import 'upi_edit.dart';
@@ -486,19 +488,35 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _amtChips() => Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.center, children: [
-        for (final v in [0, 100, 200, 500, 1000, 2000])
-          ChoiceChip(
-            label: Text(v == 0 ? 'खुली रकम' : '₹$v'),
-            selected: w.amt == v,
-            selectedColor: B.gold,
-            labelStyle: TextStyle(color: w.amt == v ? B.onGold : B.txt, fontWeight: FontWeight.w600),
-            backgroundColor: B.panel2,
-            showCheckmark: false,
-            onSelected: (_) async {
-              setState(() => w.amt = v);
-              await w.save();
-            },
+  Widget _amtChips() => Row(children: [
+        for (final v in [0, 100, 200, 500, 1000])
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () async {
+                  setState(() => w.amt = v);
+                  await w.save();
+                },
+                child: Container(
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: w.amt == v ? B.gold : B.panel2,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: w.amt == v ? B.gold : B.line),
+                  ),
+                  child: FittedBox(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(v == 0 ? 'खुली' : '₹$v',
+                          style: TextStyle(color: w.amt == v ? B.onGold : B.txt, fontWeight: FontWeight.w600, fontSize: 13.5)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
       ]);
 
@@ -573,6 +591,11 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
           },
           title: const Text('बोलकर बताए', style: TextStyle(color: B.txt)),
           subtitle: const Text('"आपको 500 रुपये प्राप्त हुए, रमेश से"', style: TextStyle(color: B.dim, fontSize: 12.5)),
+        ),
+        TextButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PayCheckScreen())),
+          icon: const Icon(Icons.fact_check_outlined, color: B.gold, size: 18),
+          label: const Text('सूचना जाँच — कौन सा भुगतान पकड़ा, कौन सा नहीं', style: TextStyle(color: B.gold)),
         ),
       ]),
     );
@@ -683,6 +706,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
         title: const Text('History', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
         actions: [
           IconButton(
+            tooltip: 'सूचना जाँच',
+            icon: const Icon(Icons.fact_check_outlined, color: B.gold2),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PayCheckScreen())),
+          ),
+          IconButton(
             tooltip: 'तारीख़ चुनें',
             icon: const Icon(Icons.calendar_month_outlined, color: B.gold2),
             onPressed: () async {
@@ -736,6 +764,96 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 )
               : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: rows),
         ),
+      ]),
+    );
+  }
+}
+
+/// सूचना जाँच — फ़ोन पर आई पैसे वाली सूचनाएँ और बोलो ने क्या किया
+class PayCheckScreen extends StatefulWidget {
+  const PayCheckScreen({super.key});
+  @override
+  State<PayCheckScreen> createState() => _PayCheckScreenState();
+}
+
+class _PayCheckScreenState extends State<PayCheckScreen> {
+  List<Map> items = [];
+  bool on = false;
+  Timer? t;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    t = Timer.periodic(const Duration(seconds: 3), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    t?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final p = await SharedPreferences.getInstance();
+    await p.reload();
+    List<Map> l = [];
+    try {
+      l = (jsonDecode(p.getString('payDebug') ?? '[]') as List).cast<Map>().reversed.toList();
+    } catch (_) {}
+    if (mounted) setState(() {
+      items = l;
+      on = p.getBool('nlOn') ?? false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(backgroundColor: B.ink, title: const Text('सूचना जाँच', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: on ? B.ok : B.due)),
+          child: Text(
+            on
+                ? 'सूचना पढ़ने की अनुमति चालू है। अब किसी से ₹1 भेजवाएँ — नीचे दिखेगा कि सूचना आई या नहीं।'
+                : 'सूचना पढ़ने की अनुमति बंद है या फ़ोन ने बोलो को रोक दिया है। "QR और पैसे" में दोबारा अनुमति दें।',
+            style: TextStyle(color: on ? B.ok : B.due, height: 1.4),
+          ),
+        ),
+        const SizedBox(height: 10),
+        const Text('यहाँ सिर्फ़ रकम (₹) वाली सूचनाएँ दिखती हैं। OTP वाली कभी नहीं रखी जातीं। कुछ गड़बड़ लगे तो इस स्क्रीन का स्क्रीनशॉट भेजें।',
+            style: TextStyle(color: B.dim, fontSize: 12.5, height: 1.4)),
+        const SizedBox(height: 12),
+        if (items.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 30),
+            child: Text('अभी तक कोई पैसे वाली सूचना नहीं आई।\nजिस फ़ोन में बोलो है, पैसा उसी फ़ोन के UPI ऐप में आना चाहिए।',
+                textAlign: TextAlign.center, style: TextStyle(color: B.dim, height: 1.5)),
+          ),
+        for (final m in items)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.line)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text('${m['app']}', style: const TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
+                const SizedBox(width: 8),
+                Text(hhmm(DateTime.fromMillisecondsSinceEpoch((m['t'] as num).toInt())), style: const TextStyle(color: B.dim, fontSize: 12)),
+                const Spacer(),
+                Flexible(
+                  child: Text('${m['r']}',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(color: '${m['r']}'.startsWith('✓') ? B.ok : B.gold, fontSize: 12, fontWeight: FontWeight.w600)),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              Text('${m['ti']}', style: const TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
+              Text('${m['tx']}', style: const TextStyle(color: B.dim, fontSize: 12.5)),
+            ]),
+          ),
       ]),
     );
   }
