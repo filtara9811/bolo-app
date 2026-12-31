@@ -521,15 +521,17 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     final l = <int>[];
     for (int i = 0; i < _payApps.length; i++) {
       try {
+        // UPI ऐप upi:// लिंक खोलते हैं — इसी से पता चलता है कि ऐप फ़ोन में है
         final ok = await AndroidIntent(
-          action: 'android.intent.action.MAIN',
-          category: 'android.intent.category.LAUNCHER',
+          action: 'android.intent.action.VIEW',
+          data: 'upi://pay?pa=test@upi&pn=Test',
           package: _payApps[i].$1,
         ).canResolveActivity();
         if (ok == true) l.add(i);
       } catch (_) {}
     }
-    if (mounted) setState(() => _installed = l);
+    // पहचान न हो पाए तो सारे दिखाएँ — टैप करने पर खुल जाएगा
+    if (mounted) setState(() => _installed = l.isEmpty ? List.generate(_payApps.length, (i) => i) : l);
   }
 
   Widget _paySheet() {

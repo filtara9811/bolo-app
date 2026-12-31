@@ -92,6 +92,37 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         return ""
     }
 
+    /** कौन सा ऐप है — Business ऐप और बैंक ऐप भी */
+    private fun appOf(pkg: String): String? {
+        APPS[pkg]?.let { return it }
+        if (SMS.contains(pkg) || pkg.contains("messag") || pkg.endsWith(".mms") || pkg.contains("sms")) return "SMS"
+        val p = pkg.lowercase()
+        return when {
+            p.contains("phonepe") -> "PhonePe"
+            p.contains("paytm") -> "Paytm"
+            p.contains("paisa") -> "Google Pay"
+            p.contains("bhim") || p.contains("npci") -> "BHIM"
+            p.contains("bank") || p.contains("sbi") || p.contains("hdfc") || p.contains("icici") || p.contains("axis") ||
+                p.contains("kotak") || p.contains("upi") -> "बैंक"
+            else -> null
+        }
+    }
+
+    /** सर्विस ज़िंदा है या नहीं + हाल में किन ऐप की सूचना आई (सिर्फ़ नाम, अंदर का लिखा नहीं) */
+    private fun beat(pkg: String) {
+        try {
+            val now = System.currentTimeMillis()
+            val arr = try { JSONArray(prefs.getString("flutter.payPkgs", "[]") ?: "[]") } catch (e: Exception) { JSONArray() }
+            val out = JSONArray()
+            for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); if (o.optString("p") != pkg) out.put(o) }
+            out.put(JSONObject().put("p", pkg).put("t", now))
+            val keep = JSONArray()
+            for (i in maxOf(0, out.length() - 15) until out.length()) keep.put(out.get(i))
+            prefs.edit().putLong("flutter.nlBeat", now).putString("flutter.payPkgs", keep.toString()).putBoolean("flutter.nlOn", true).apply()
+        } catch (e: Exception) {
+        }
+    }
+
     /** जाँच के लिए: पैसे वाली आख़िरी 30 सूचनाएँ और उन पर फ़ैसला (OTP कभी नहीं) */
     private fun debug(app: String, title: String, text: String, r: String) {
         try {
@@ -108,7 +139,9 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         try {
             val pkg = sbn.packageName
-            val app = APPS[pkg] ?: if (SMS.contains(pkg)) "SMS" else return
+            if (pkg == packageName) return
+            beat(pkg)
+            val app = appOf(pkg) ?: return
             val n = sbn.notification
             val ex = n.extras
             val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""

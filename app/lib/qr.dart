@@ -778,6 +778,8 @@ class PayCheckScreen extends StatefulWidget {
 
 class _PayCheckScreenState extends State<PayCheckScreen> {
   List<Map> items = [];
+  List<Map> pkgs = [];
+  int beat = 0;
   bool on = false;
   Timer? t;
 
@@ -801,8 +803,14 @@ class _PayCheckScreenState extends State<PayCheckScreen> {
     try {
       l = (jsonDecode(p.getString('payDebug') ?? '[]') as List).cast<Map>().reversed.toList();
     } catch (_) {}
+    List<Map> pk = [];
+    try {
+      pk = (jsonDecode(p.getString('payPkgs') ?? '[]') as List).cast<Map>().reversed.toList();
+    } catch (_) {}
     if (mounted) setState(() {
       items = l;
+      pkgs = pk;
+      beat = p.getInt('nlBeat') ?? 0;
       on = p.getBool('nlOn') ?? false;
     });
   }
@@ -821,6 +829,25 @@ class _PayCheckScreenState extends State<PayCheckScreen> {
                 : 'सूचना पढ़ने की अनुमति बंद है या फ़ोन ने बोलो को रोक दिया है। "QR और पैसे" में दोबारा अनुमति दें।',
             style: TextStyle(color: on ? B.ok : B.due, height: 1.4),
           ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.line)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+              beat == 0
+                  ? 'बोलो को अभी तक एक भी सूचना नहीं मिली — फ़ोन ने सूचना पढ़ने वाली सेवा रोकी हुई है।'
+                  : 'आख़िरी सूचना मिली: ${hhmm(DateTime.fromMillisecondsSinceEpoch(beat))} (${dayName(DateTime.fromMillisecondsSinceEpoch(beat))})',
+              style: TextStyle(color: beat == 0 ? B.due : B.ok, fontWeight: FontWeight.w600),
+            ),
+            if (pkgs.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              const Text('हाल में इन ऐप की सूचना आई (सिर्फ़ नाम):', style: TextStyle(color: B.dim, fontSize: 12)),
+              const SizedBox(height: 4),
+              Text(pkgs.map((e) => '${e['p']}').join('\n'), style: const TextStyle(color: B.txt, fontSize: 11.5, height: 1.45)),
+            ],
+          ]),
         ),
         const SizedBox(height: 10),
         const Text('यहाँ सिर्फ़ रकम (₹) वाली सूचनाएँ दिखती हैं। OTP वाली कभी नहीं रखी जातीं। कुछ गड़बड़ लगे तो इस स्क्रीन का स्क्रीनशॉट भेजें।',
