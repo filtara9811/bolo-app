@@ -904,7 +904,6 @@ class _CustomerScreenState extends State<CustomerScreen> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: B.ink,
-        titleSpacing: 0,
         automaticallyImplyLeading: false,
         titleSpacing: 14,
         title: InkWell(
