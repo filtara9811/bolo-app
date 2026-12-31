@@ -1,0 +1,171 @@
+# बोलो — Flutter ऐप
+# app/ में बदलाव push होते ही नई APK बनती है (10–15 मिनट)।
+# APK: रिपो के "Releases" में "बोलो 1.0.N" → bolo.apk
+# हमेशा एक ही लिंक: releases/download/bolo-latest/bolo.apk
+
+name: Build Bolo APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/build.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APP_ID: com.filipra.bolo
+      VERSION_CODE: ${{ github.run_number }}
+      BOLO_KS: ${{ github.workspace }}/signing/test-debug.keystore
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Android प्रोजेक्ट बनाओ
+        working-directory: app
+        run: |
+          flutter create --platforms=android --org com.filipra --project-name bolo .
+          rm -rf test
+
+      - name: पैकेज, साइनिंग, अनुमतियाँ, पट्टी की सर्विस
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          import os,re
+          appid=os.environ['APP_ID']
+          g='android/app/build.gradle.kts'
+          kts=os.path.exists(g)
+          if not kts: g='android/app/build.gradle'
+          s=open(g).read()
+          s=re.sub(r'applicationId\s*=?\s*"[^"]+"','applicationId = "%s"'%appid,s)
+          s=re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion','minSdk = 23',s)
+          s=re.sub(r'minSdkVersion\s+flutter\.minSdkVersion','minSdkVersion 23',s)
+          if kts:
+              sc='''    signingConfigs {
+                  create("fixed") {
+                      storeFile = file(System.getenv("BOLO_KS"))
+                      storePassword = "android"
+                      keyAlias = "androiddebugkey"
+                      keyPassword = "android"
+                  }
+              }
+          '''
+              s=s.replace('android {','android {\n'+sc,1)
+              s=s.replace('signingConfig = signingConfigs.getByName("debug")','signingConfig = signingConfigs.getByName("fixed")')
+              s=s.replace('android {','android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }',1)
+          else:
+              sc='''    signingConfigs {
+                  fixed {
+                      storeFile file(System.getenv("BOLO_KS"))
+                      storePassword "android"
+                      keyAlias "androiddebugkey"
+                      keyPassword "android"
+                  }
+              }
+          '''
+              s=s.replace('android {','android {\n'+sc,1)
+              s=s.replace('signingConfig signingConfigs.debug','signingConfig signingConfigs.fixed')
+              s=s.replace('android {','android {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }',1)
+          assert 'getByName("fixed")' in s or 'signingConfigs.fixed' in s, 'signing patch fail'
+          open(g,'w').write(s)
+
+          m='android/app/src/main/AndroidManifest.xml'
+          s=open(m).read()
+          s=re.sub(r'android:label="[^"]*"','android:label="बोलो"',s)
+          perms=''.join('    <uses-permission android:name="android.permission.%s"/>\n'%p for p in [
+            'INTERNET','SYSTEM_ALERT_WINDOW','FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','POST_NOTIFICATIONS','VIBRATE'])
+          s=s.replace('<application','%s    <application'%perms,1)
+          comp='''
+                  <service android:name="flutter.overlay.window.flutter_overlay_window.OverlayService"
+                      android:exported="false" android:foregroundServiceType="specialUse"
+                      tools:replace="android:exported">
+                      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                          android:value="दूसरे ऐप के ऊपर बोलो की पट्टी: QR और ग्राहक के ख़रीदे छोटे ऐप एक टैप में"/>
+                  </service>
+          '''
+          if 'xmlns:tools' not in s:
+              s=s.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android"','<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"',1)
+          s=s.replace('</application>',comp+'    </application>',1)
+          q='''    <queries>
+                  <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
+                  <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="upi"/></intent>
+                  <intent><action android:name="android.intent.action.SEND"/><data android:mimeType="image/*"/></intent>
+                  <package android:name="com.whatsapp"/>
+                  <package android:name="com.whatsapp.w4b"/>
+                  <package android:name="com.google.android.youtube"/>
+              </queries>
+          '''
+          if '<queries>' in s:
+              s=s.replace('<queries>',q.strip()[:-len('</queries>')],1)
+          else:
+              s=s.replace('</manifest>',q+'</manifest>')
+          open(m,'w').write(s)
+          print(open(m).read())
+          PY
+
+      - run: flutter pub get
+        working-directory: app
+      - run: dart run flutter_launcher_icons
+        working-directory: app
+
+      - name: कोड जाँचो (analyze)
+        working-directory: app
+        shell: bash
+        run: |
+          flutter analyze --no-fatal-infos --no-fatal-warnings > /tmp/analyze.log 2>&1 || true
+          cat /tmp/analyze.log
+          grep -iE "^\s*error" /tmp/analyze.log | head -40 | tr -cd '[:print:]\n' | while IFS= read -r l; do echo "::error::${l:0:900}"; done || true
+          if grep -iqE "^\s*error" /tmp/analyze.log; then exit 1; fi
+
+      - name: APK बनाओ
+        working-directory: app
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build apk --release --target-platform android-arm64,android-arm --build-number=$VERSION_CODE --build-name=1.0.$VERSION_CODE 2>&1 | tee /tmp/build.log
+          cp build/app/outputs/flutter-apk/app-release.apk ../bolo.apk
+          ls -la ../bolo.apk
+
+      - name: लॉग GitHub पर रखो (Claude पढ़ सके)
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p /tmp/cilog && cd /tmp/cilog
+          cp /tmp/analyze.log . 2>/dev/null || true
+          cp /tmp/build.log . 2>/dev/null || true
+          echo "run ${{ github.run_number }} · ${{ job.status }}" > status.txt
+          git init -q && git checkout -q -b ci-log
+          git config user.name ci && git config user.email ci@local
+          git add -A && git commit -q -m "ci log ${{ github.run_number }}" || exit 0
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-log || true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: बोलो 1.0.${{ github.run_number }}
+          make_latest: false
+          body: "बोलो — bolo.apk फ़ोन पर इंस्टॉल करें (टेस्ट वर्ज़न)।"
+          files: bolo.apk
+
+      - name: हमेशा एक ही लिंक (bolo-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bolo-latest
+          name: बोलो — सबसे नया
+          make_latest: true
+          body: "हमेशा सबसे नई टेस्ट APK: bolo.apk"
+          files: bolo.apk

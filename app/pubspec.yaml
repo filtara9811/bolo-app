@@ -1,0 +1,33 @@
+name: bolo
+description: "बोलो — हर ऐप के ऊपर तैरती पट्टी और छोटे काम के ऐप (Filipra Private Limited)"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.3.2
+  url_launcher: ^6.3.1
+  http: ^1.2.2
+  qr_flutter: ^4.1.0
+  share_plus: ^10.1.4
+  path_provider: ^2.1.4
+  flutter_overlay_window: ^0.4.4
+  android_intent_plus: ^5.2.0
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/logo.png"
