@@ -19,6 +19,7 @@ dependencies:
   android_intent_plus: ^5.2.0
   mobile_scanner: ^6.0.2
   image_picker: ^1.1.2
+  speech_to_text: ^7.0.0
   bolo_native:
     path: packages/bolo_native
 

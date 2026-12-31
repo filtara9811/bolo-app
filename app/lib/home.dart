@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
 import 'patti_ctl.dart';
 import 'qr.dart';
+import 'khata.dart';
 import 'theme.dart';
 
 class HomeShell extends StatefulWidget {
@@ -115,6 +116,10 @@ void openMiniApp(BuildContext context, String id) {
   if (id == 'qr' || id.startsWith('qr:')) {
     final act = id.startsWith('qr:') ? id.substring(3) : null;
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => QrScreen(action: act)));
+    return;
+  }
+  if (id == 'udhar') {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KhataScreen()));
     return;
   }
   final a = appById(id);

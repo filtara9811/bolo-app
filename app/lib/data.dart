@@ -17,7 +17,7 @@ const kSupaAnon =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdveXZoZ3BmeGpweGt5dHBlaWdyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI2MDU4NzMsImV4cCI6MjEwODE4MTg3M30.5IYnhNkUtzjr8IvPoKezo-qnU1cLbXLbND9Kh6wOcmg';
 
 /// जिन ऐप का पूरा काम अभी बना है
-const kReady = {'qr'};
+const kReady = {'qr', 'udhar'};
 
 /// बोलो v1 के 10 ऐप (एडमिन पैनल से बदलेंगे)
 const kStarter = ['qr', 'read', 'speak', 'snip', 'bill', 'udhar', 'remind', 'med', 'emi', 'naap'];

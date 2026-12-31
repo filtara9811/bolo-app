@@ -1,0 +1,179 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'wallet.dart';
+
+/// एक लेन-देन: u = उधार दिया (ग्राहक पर बाकी बढ़ा) · m = पैसा मिला
+class KEntry {
+  final int t;
+  final String k; // 'u' | 'm'
+  final double a;
+  final String note;
+  final bool auto; // UPI सूचना से अपने आप
+  KEntry(this.t, this.k, this.a, {this.note = '', this.auto = false});
+  Map<String, dynamic> toJson() => {'t': t, 'k': k, 'a': a, 'n': note, 'au': auto};
+  static KEntry from(Map m) =>
+      KEntry((m['t'] as num).toInt(), '${m['k']}', (m['a'] as num).toDouble(), note: '${m['n'] ?? ''}', auto: m['au'] == true);
+  DateTime get time => DateTime.fromMillisecondsSinceEpoch(t);
+}
+
+class KCustomer {
+  final String id;
+  String name, phone;
+  List<String> alias; // UPI में आने वाला नाम (जैसे RAMESH KUMAR) — अपने आप पहचान के लिए
+  int promise; // वादे की तारीख़ (0 = नहीं)
+  int remind; // आख़िरी बार याद दिलाया
+  List<KEntry> entries;
+  KCustomer(this.id, this.name, this.phone, {List<String>? alias, this.promise = 0, this.remind = 0, List<KEntry>? entries})
+      : alias = alias ?? [],
+        entries = entries ?? [];
+
+  /// + = आपको लेने हैं · − = आपको देने हैं
+  double get bal => entries.fold(0.0, (s, e) => s + (e.k == 'u' ? e.a : -e.a));
+  int get last => entries.isEmpty ? 0 : entries.map((e) => e.t).reduce((a, b) => a > b ? a : b);
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'n': name,
+        'p': phone,
+        'al': alias,
+        'pr': promise,
+        'rm': remind,
+        'e': entries.map((e) => e.toJson()).toList(),
+      };
+  static KCustomer from(Map m) => KCustomer(
+        '${m['id']}',
+        '${m['n'] ?? ''}',
+        '${m['p'] ?? ''}',
+        alias: [for (final a in (m['al'] as List? ?? [])) '$a'],
+        promise: (m['pr'] as num?)?.toInt() ?? 0,
+        remind: (m['rm'] as num?)?.toInt() ?? 0,
+        entries: [for (final e in (m['e'] as List? ?? [])) KEntry.from(e as Map)],
+      );
+}
+
+/// UPI से आया पैसा जो अभी किसी खाते से नहीं जुड़ा
+class KPending {
+  final PayTx tx;
+  KPending(this.tx);
+  String get key => '${tx.t.millisecondsSinceEpoch}_${tx.amt}';
+}
+
+class Khata {
+  List<KCustomer> list = [];
+  int seen = 0; // इस समय तक के भुगतान देख लिए
+  Set<String> done = {}; // जोड़े/छोड़े गए भुगतान
+  List<KPending> pending = [];
+  List<String> autoMsgs = []; // "रमेश ने ₹500 चुका दिए"
+
+  double get lene => list.fold(0.0, (s, c) => s + (c.bal > 0 ? c.bal : 0));
+  double get dene => list.fold(0.0, (s, c) => s + (c.bal < 0 ? -c.bal : 0));
+
+  static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9\u0900-\u097F ]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  KCustomer? matchPayer(String from) {
+    final f = _norm(from);
+    if (f.length < 3) return null;
+    KCustomer? hit;
+    for (final c in list) {
+      final names = [c.name, ...c.alias].map(_norm).where((e) => e.length >= 3);
+      for (final n in names) {
+        if (f == n || f.startsWith('$n ') || n.startsWith('$f ') || (n.split(' ').first.length >= 4 && f.split(' ').first == n.split(' ').first)) {
+          if (hit != null && hit.id != c.id) return null; // दो ग्राहक मिलें तो अंदाज़ा नहीं लगाएँगे
+          hit = c;
+        }
+      }
+    }
+    return hit;
+  }
+
+  static Future<Khata> load() async {
+    final p = await SharedPreferences.getInstance();
+    await p.reload();
+    final k = Khata();
+    try {
+      k.list = [for (final m in (jsonDecode(p.getString('khata') ?? '[]') as List)) KCustomer.from(m as Map)];
+    } catch (_) {}
+    k.seen = p.getInt('khataSeen') ?? DateTime.now().millisecondsSinceEpoch;
+    if (p.getInt('khataSeen') == null) await p.setInt('khataSeen', k.seen);
+    k.done = (p.getStringList('khataDone') ?? []).toSet();
+    await k._settle();
+    return k;
+  }
+
+  Future<void> save() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('khata', jsonEncode(list.map((c) => c.toJson()).toList()));
+    await p.setInt('khataSeen', seen);
+    final d = done.toList();
+    await p.setStringList('khataDone', d.length > 300 ? d.sublist(d.length - 300) : d);
+  }
+
+  /// UPI से आए नए पैसे: नाम मिले तो अपने आप "पैसा मिला", नहीं तो "किसका है?" में
+  Future<void> _settle() async {
+    final w = await Wallet.load();
+    var changed = false;
+    for (final tx in w.log.reversed) {
+      final pk = KPending(tx);
+      if (tx.t.millisecondsSinceEpoch < seen - 7 * 86400000) continue; // पिछले 7 दिन तक
+      if (done.contains(pk.key)) continue;
+      final c = tx.from.isEmpty ? null : matchPayer(tx.from);
+      if (c != null && c.bal > 0 && tx.t.millisecondsSinceEpoch >= seen) {
+        c.entries.add(KEntry(tx.t.millisecondsSinceEpoch, 'm', tx.amt, note: '${tx.app} से', auto: true));
+        done.add(pk.key);
+        autoMsgs.add('${c.name} ने ${rs(tx.amt)} चुका दिए');
+        changed = true;
+      } else if (list.any((c) => c.bal > 0)) {
+        pending.add(pk);
+      }
+    }
+    pending.sort((a, b) => b.tx.t.compareTo(a.tx.t));
+    if (pending.length > 5) pending = pending.sublist(0, 5);
+    if (changed) await save();
+  }
+
+  /// "किसका है?" — भुगतान किसी ग्राहक से जोड़ें (और उसका UPI नाम याद रखें)
+  Future<void> assign(KPending pk, KCustomer c) async {
+    c.entries.add(KEntry(pk.tx.t.millisecondsSinceEpoch, 'm', pk.tx.amt, note: '${pk.tx.app} से', auto: true));
+    final n = pk.tx.from.trim();
+    if (n.isNotEmpty && !c.alias.contains(n)) c.alias.add(n);
+    done.add(pk.key);
+    pending.remove(pk);
+    await save();
+  }
+
+  Future<void> skip(KPending pk) async {
+    done.add(pk.key);
+    pending.remove(pk);
+    await save();
+  }
+}
+
+/// बोलकर: "रमेश 500 उधार" / "सुनीता ने 200 दिए"
+class VoiceEntry {
+  final String name;
+  final double amt;
+  final String k; // u | m
+  final String note;
+  VoiceEntry(this.name, this.amt, this.k, this.note);
+
+  static const _hiDigits = {'०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9'};
+
+  static VoiceEntry? parse(String raw) {
+    var s = raw;
+    _hiDigits.forEach((k, v) => s = s.replaceAll(k, v));
+    s = s.replaceAll(',', '');
+    final m = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(s);
+    if (m == null) return null;
+    final amt = double.tryParse(m.group(1)!) ?? 0;
+    if (amt <= 0) return null;
+    final low = s.toLowerCase();
+    final paid = RegExp(r'(दिए|दिये|चुका|जमा|मिले|मिला|लौटा|वापस|paid|received|diye)').hasMatch(low);
+    final k = paid ? 'm' : 'u';
+    var name = s.substring(0, m.start).replaceAll(RegExp(r'\s(ने|को|का|की|के|से)\s*$'), '').trim();
+    name = name.replaceAll(RegExp(r'(रुपये|रुपए|₹)'), '').trim();
+    var rest = s.substring(m.end).replaceAll(RegExp(r'(रुपये|रुपए|रुपया|₹|उधार|udhar|दिए|दिये|चुका दिए|चुकाए|जमा|मिले|मिला|ने|को)'), ' ');
+    rest = rest.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name.isEmpty) return null;
+    return VoiceEntry(name, amt, k, rest);
+  }
+}
