@@ -40,7 +40,7 @@ class _LockQrState extends State<LockQr> {
   @override
   void initState() {
     super.initState();
-    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.dark,
       systemNavigationBarColor: B.cream,
@@ -69,25 +69,25 @@ class _LockQrState extends State<LockQr> {
       backgroundColor: B.cream,
       body: SafeArea(
         child: !ready
-            ? const SizedBox()
+            ? SizedBox()
             : Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                padding: EdgeInsets.fromLTRB(20, 12, 20, 16),
                 child: Column(children: [
                   Row(children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(11)),
-                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(Icons.lock_outline_rounded, size: 15, color: _brown),
                         SizedBox(width: 6),
                         Text('फ़ोन लॉक है · सिर्फ़ QR', style: TextStyle(fontSize: 12, color: _brown)),
                       ]),
                     ),
-                    const Spacer(),
-                    IconButton(onPressed: _close, icon: const Icon(Icons.close_rounded, color: _brown)),
+                    Spacer(),
+                    IconButton(onPressed: _close, icon: Icon(Icons.close_rounded, color: _brown)),
                   ]),
                   if (c == null)
-                    const Expanded(
+                    Expanded(
                       child: Center(
                         child: Text('पहले फ़ोन खोलकर बोलो में अपनी UPI ID जोड़ें', textAlign: TextAlign.center, style: TextStyle(color: _ink, fontSize: 16)),
                       ),
@@ -96,19 +96,19 @@ class _LockQrState extends State<LockQr> {
                     Expanded(child: _pad())
                   else
                     Expanded(child: _qr(c)),
-                  const SizedBox(height: 10),
+                  SizedBox(height: 10),
                   GestureDetector(
                     onTap: _close,
                     child: Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      padding: EdgeInsets.symmetric(vertical: 15),
                       decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(18)),
-                      child: const Text('हो गया — वापस लॉक करें',
+                      child: Text('हो गया — वापस लॉक करें',
                           textAlign: TextAlign.center, style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800, fontSize: 15)),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  const Text('History, कमाई और UPI बदलना फ़ोन खोलने के बाद ही', style: TextStyle(fontSize: 11.5, color: _muted)),
+                  SizedBox(height: 8),
+                  Text('History, कमाई और UPI बदलना फ़ोन खोलने के बाद ही', style: TextStyle(fontSize: 11.5, color: _muted)),
                 ]),
               ),
       ),
@@ -118,37 +118,37 @@ class _LockQrState extends State<LockQr> {
   Widget _qr(UpiAcc c) {
     final m = c.mark;
     return Column(children: [
-      const SizedBox(height: 10),
+      SizedBox(height: 10),
       Text(c.name.isEmpty ? 'मेरी दुकान' : c.name,
-          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _ink)),
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _ink)),
       GestureDetector(
         onTap: () => setState(() {
           pad = true;
           buf = w.amt > 0 ? '${w.amt}' : '';
         }),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: B.gold, width: 2.5))),
-          child: Text(w.amt > 0 ? '₹ ${w.amt}' : '₹ —', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: _ink, height: 1.2)),
+          padding: EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: B.gold, width: 2.5))),
+          child: Text(w.amt > 0 ? '₹ ${w.amt}' : '₹ —', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: _ink, height: 1.2)),
         ),
       ),
-      const SizedBox(height: 14),
+      SizedBox(height: 14),
       Expanded(
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.all(14),
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: _edge)),
           child: Center(child: BadgeQr(data: w.upiLink(), badge: m.short, color: m.color, img: c.hasImg ? c.img : '')),
         ),
       ),
-      const SizedBox(height: 8),
-      Text(c.upi, style: const TextStyle(fontSize: 12, color: _muted)),
-      const SizedBox(height: 14),
+      SizedBox(height: 8),
+      Text(c.upi, style: TextStyle(fontSize: 12, color: _muted)),
+      SizedBox(height: 14),
       Row(children: [
         for (final v in [0, 100, 200, 500, 1000])
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
+              padding: EdgeInsets.symmetric(horizontal: 3),
               child: GestureDetector(
                 onTap: () => _setAmt(v),
                 child: Container(
@@ -157,7 +157,7 @@ class _LockQrState extends State<LockQr> {
                   decoration: BoxDecoration(color: w.amt == v ? _dark : _soft, borderRadius: BorderRadius.circular(12)),
                   child: FittedBox(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      padding: EdgeInsets.symmetric(horizontal: 4),
                       child: Text(v == 0 ? 'खुली' : '₹$v',
                           style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: w.amt == v ? B.gold2 : _brown)),
                     ),
@@ -173,7 +173,7 @@ class _LockQrState extends State<LockQr> {
   Widget _pad() {
     Widget key(String k) => Expanded(
           child: Padding(
-            padding: const EdgeInsets.all(4),
+            padding: EdgeInsets.all(4),
             child: GestureDetector(
               onTap: () => setState(() {
                 if (k == '⌫') {
@@ -187,21 +187,21 @@ class _LockQrState extends State<LockQr> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: _edge)),
                 child: k == '⌫'
-                    ? const Icon(Icons.backspace_outlined, color: _ink)
-                    : Text(k, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: _ink)),
+                    ? Icon(Icons.backspace_outlined, color: _ink)
+                    : Text(k, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: _ink)),
               ),
             ),
           ),
         );
     return Column(children: [
-      const SizedBox(height: 20),
-      const Text('रकम डालें', style: TextStyle(fontSize: 14, color: _muted)),
+      SizedBox(height: 20),
+      Text('रकम डालें', style: TextStyle(fontSize: 14, color: _muted)),
       Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: B.gold, width: 2.5))),
-        child: Text('₹ ${buf.isEmpty ? '0' : buf}', style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: _ink)),
+        padding: EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: B.gold, width: 2.5))),
+        child: Text('₹ ${buf.isEmpty ? '0' : buf}', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: _ink)),
       ),
-      const Spacer(),
+      Spacer(),
       Row(children: [key('1'), key('2'), key('3')]),
       Row(children: [key('4'), key('5'), key('6')]),
       Row(children: [key('7'), key('8'), key('9')]),
@@ -210,14 +210,14 @@ class _LockQrState extends State<LockQr> {
         key('0'),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.all(4),
+            padding: EdgeInsets.all(4),
             child: GestureDetector(
               onTap: () => _setAmt(int.tryParse(buf) ?? 0),
               child: Container(
                 height: 60,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(16)),
-                child: const Text('✓ QR', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: B.onGold)),
+                child: Text('✓ QR', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: B.onGold)),
               ),
             ),
           ),

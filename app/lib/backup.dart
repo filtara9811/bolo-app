@@ -128,14 +128,14 @@ class _BackupScreenState extends State<BackupScreen> {
       context: context,
       builder: (c) => AlertDialog(
         backgroundColor: B.panel,
-        title: const Text('बैकअप से वापस लाएँ?', style: TextStyle(color: B.gold2)),
-        content: const Text('अभी फ़ोन में जो खाता, UPI ID और History है, वो इस फ़ाइल वाले से बदल जाएगा।', style: TextStyle(color: B.txt, height: 1.5)),
+        title: Text('बैकअप से वापस लाएँ?', style: TextStyle(color: B.gold2)),
+        content: Text('अभी फ़ोन में जो खाता, UPI ID और History है, वो इस फ़ाइल वाले से बदल जाएगा।', style: TextStyle(color: B.txt, height: 1.5)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('नहीं')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('नहीं')),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
             style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold),
-            child: const Text('हाँ, वापस लाएँ'),
+            child: Text('हाँ, वापस लाएँ'),
           ),
         ],
       ),
@@ -151,22 +151,22 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _phoneBackup() async {
     try {
-      await const AndroidIntent(action: 'android.settings.SETTINGS').launch();
+      await AndroidIntent(action: 'android.settings.SETTINGS').launch();
     } catch (_) {}
   }
 
   Widget _card(IconData i, String t, String s, List<Widget> extra) => Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
+        margin: EdgeInsets.only(bottom: 12),
+        padding: EdgeInsets.all(16),
         decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: B.line)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Icon(i, color: B.gold2),
-            const SizedBox(width: 10),
-            Expanded(child: Text(t, style: const TextStyle(color: B.gold2, fontSize: 15.5, fontWeight: FontWeight.w700))),
+            SizedBox(width: 10),
+            Expanded(child: Text(t, style: TextStyle(color: B.gold2, fontSize: 15.5, fontWeight: FontWeight.w700))),
           ]),
-          const SizedBox(height: 6),
-          Text(s, style: const TextStyle(color: B.dim, fontSize: 13, height: 1.45)),
+          SizedBox(height: 6),
+          Text(s, style: TextStyle(color: B.dim, fontSize: 13, height: 1.45)),
           ...extra,
         ]),
       );
@@ -175,39 +175,39 @@ class _BackupScreenState extends State<BackupScreen> {
   Widget build(BuildContext context) {
     final lt = DateTime.fromMillisecondsSinceEpoch(last);
     return Scaffold(
-      appBar: AppBar(backgroundColor: B.ink, title: const Text('बैकअप और डेटा', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700))),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      appBar: AppBar(backgroundColor: B.ink, title: Text('बैकअप और डेटा', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700))),
+      body: ListView(padding: EdgeInsets.all(16), children: [
         _card(Icons.cloud_done_outlined, 'Google Drive पर अपने आप बैकअप',
             'फ़ोन का अपना बैकअप (आपके Google खाते में) — खाता, UPI ID, History सब। ऐप हटाकर दोबारा डालें तो सब अपने आप वापस आ जाता है। फ़ोन ये लगभग रोज़ एक बार, चार्ज होते समय और Wi-Fi पर लेता है।', [
-          const SizedBox(height: 10),
-          const Row(children: [
+          SizedBox(height: 10),
+          Row(children: [
             Icon(Icons.check_circle_outline_rounded, color: B.ok, size: 18),
             SizedBox(width: 6),
             Text('चालू · कोई लॉगिन नहीं चाहिए', style: TextStyle(color: B.ok)),
           ]),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           OutlinedButton(
             onPressed: _phoneBackup,
-            style: OutlinedButton.styleFrom(foregroundColor: B.gold, side: const BorderSide(color: B.goldDeep), minimumSize: const Size.fromHeight(44)),
-            child: const Text('फ़ोन की सेटिंग खोलें (Google → बैकअप)'),
+            style: OutlinedButton.styleFrom(foregroundColor: B.gold, side: BorderSide(color: B.goldDeep), minimumSize: Size.fromHeight(44)),
+            child: Text('फ़ोन की सेटिंग खोलें (Google → बैकअप)'),
           ),
         ]),
         _card(Icons.upload_file_outlined, 'अभी बैकअप फ़ाइल बनाएँ',
             'एक फ़ाइल बनेगी — "Drive" चुनकर सेव करें, या WhatsApp पर ख़ुद को भेजें। नया फ़ोन लें तो भी काम आएगी। ज़रूरी हिसाब के बाद ये दबा देना सबसे पक्का है।', [
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           GoldButton(busy ? 'बन रही है…' : 'बैकअप फ़ाइल बनाएँ', onTap: busy ? () {} : _make),
-          const SizedBox(height: 8),
-          Text(last == 0 ? 'अभी तक कोई बैकअप फ़ाइल नहीं बनी' : 'आख़िरी बैकअप फ़ाइल: ${dayName(lt)}, ${hhmm(lt)}', style: const TextStyle(color: B.dim, fontSize: 12.5)),
+          SizedBox(height: 8),
+          Text(last == 0 ? 'अभी तक कोई बैकअप फ़ाइल नहीं बनी' : 'आख़िरी बैकअप फ़ाइल: ${dayName(lt)}, ${hhmm(lt)}', style: TextStyle(color: B.dim, fontSize: 12.5)),
         ]),
         _card(Icons.settings_backup_restore_rounded, 'बैकअप से वापस लाएँ', 'Drive या फ़ोन से बोलो की बैकअप फ़ाइल चुनें — पूरा खाता और UPI ID वापस।', [
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           OutlinedButton(
             onPressed: _restore,
-            style: OutlinedButton.styleFrom(foregroundColor: B.gold, side: const BorderSide(color: B.goldDeep), minimumSize: const Size.fromHeight(44)),
-            child: const Text('फ़ाइल चुनें'),
+            style: OutlinedButton.styleFrom(foregroundColor: B.gold, side: BorderSide(color: B.goldDeep), minimumSize: Size.fromHeight(44)),
+            child: Text('फ़ाइल चुनें'),
           ),
         ]),
-        const Text('सारा डेटा सिर्फ़ आपके फ़ोन और आपके Drive में रहता है · बोलो के सर्वर पर कुछ नहीं जाता',
+        Text('सारा डेटा सिर्फ़ आपके फ़ोन और आपके Drive में रहता है · बोलो के सर्वर पर कुछ नहीं जाता',
             textAlign: TextAlign.center, style: TextStyle(color: B.dim, fontSize: 12)),
       ]),
     );

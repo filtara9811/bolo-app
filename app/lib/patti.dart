@@ -21,7 +21,7 @@ class PattiApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: boloTheme(),
-        home: const _Patti(),
+        home: _Patti(),
       );
 }
 
@@ -29,17 +29,23 @@ enum _M { small, open, rani }
 
 enum _V { qr, pad, upis, menu, history, pay, pick, apps }
 
-const _ink = Color(0xFF1D1609);
-const _soft = Color(0xFFEFE6D2);
-const _brown = Color(0xFF5A4D33);
-const _muted = Color(0xFF8A7B5C);
-const _dark = Color(0xFF16130E);
-const _edge = Color(0xFFEADFC6);
-const _green = Color(0xFF2F7D4F);
-const _red = Color(0xFFC0392B);
+// पॉपअप के रंग — डार्क/लाइट दोनों
+Color _m(int d, int l) => Color(B.dark ? d : l);
+Color get _ink => _m(0xFFF3EAD6, 0xFF1D1609);
+Color get _soft => _m(0xFF2A2418, 0xFFEFE6D2);
+Color get _brown => _m(0xFFC9B88F, 0xFF5A4D33);
+Color get _muted => _m(0xFF9A8A66, 0xFF8A7B5C);
+Color get _dark => _m(0xFF2E2719, 0xFF16130E);
+Color get _edge => _m(0xFF3A3020, 0xFFEADFC6);
+Color get _green => _m(0xFF5FD38F, 0xFF2F7D4F);
+Color get _red => _m(0xFFFF7A6E, 0xFFC0392B);
+Color get _bg => _m(0xFF16130E, 0xFFFBF6EA);
+Color get _card => _m(0xFF1F1A12, 0xFFFFFFFF);
+Color get _onCard => _m(0xFFF3EAD6, 0xFF16130E); // सफ़ेद बटन का लिखा
+const _gl = Color(0xFFF0D999);
 
 class _Patti extends StatefulWidget {
-  const _Patti();
+  _Patti();
   @override
   State<_Patti> createState() => _PattiState();
 }
@@ -59,7 +65,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   Timer? _tick;
   final pager = PageController();
   late final AnimationController pulse =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat(reverse: true);
+      AnimationController(vsync: this, duration: Duration(milliseconds: 1400))..repeat(reverse: true);
 
   @override
   void initState() {
@@ -79,6 +85,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     final nw = await Wallet.load();
     final p = await SharedPreferences.getInstance();
     final app = p.getString('ovApp') ?? 'qr';
+    ThemeCtl.apply(p.getString('themeMode') ?? 'dark');
     final nk = app == 'udhar' ? await Khata.load() : kh;
     if (!mounted) return;
     setState(() {
@@ -101,7 +108,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     });
     _tick?.cancel();
     // पॉपअप खुला हो तो नए भुगतान दिखते रहें
-    if (m == _M.open) _tick = Timer.periodic(const Duration(seconds: 4), (_) => _refresh());
+    if (m == _M.open) _tick = Timer.periodic(Duration(seconds: 4), (_) => _refresh());
     try {
       if (m == _M.small) {
         await FlutterOverlayWindow.resizeOverlay(kSmallW, kSmallH, true);
@@ -144,7 +151,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
       if (target != null) await p.setString('ovOpen', target);
     } catch (_) {}
     try {
-      await const AndroidIntent(
+      await AndroidIntent(
         action: 'android.intent.action.MAIN',
         category: 'android.intent.category.LAUNCHER',
         package: kAppId,
@@ -188,7 +195,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     return Material(
       color: Colors.transparent,
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 240),
+        duration: Duration(milliseconds: 240),
         switchInCurve: Curves.easeOutCubic,
         transitionBuilder: (c, a) => FadeTransition(
           opacity: a,
@@ -203,33 +210,33 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   Widget _strip() {
     final now = DateTime.now();
     return Listener(
-      onPointerUp: (_) => Future.delayed(const Duration(milliseconds: 120), _snap),
+      onPointerUp: (_) => Future.delayed(Duration(milliseconds: 120), _snap),
       child: GestureDetector(
         onTap: () => _size(mode == _M.small ? _M.open : _M.small),
         onLongPress: () => _size(_M.rani),
         child: Container(
-          margin: const EdgeInsets.only(left: 4, top: 3, bottom: 3),
+          margin: EdgeInsets.only(left: 4, top: 3, bottom: 3),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1D3B2C), Color(0xFF11241A)]),
-            borderRadius: const BorderRadius.horizontal(left: Radius.circular(14)),
-            border: Border.all(color: const Color(0xFF2C5A42), width: 1.3),
-            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(-2, 4))],
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1D3B2C), Color(0xFF11241A)]),
+            borderRadius: BorderRadius.horizontal(left: Radius.circular(14)),
+            border: Border.all(color: Color(0xFF2C5A42), width: 1.3),
+            boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(-2, 4))],
           ),
           child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-            const Text('आज', style: TextStyle(fontSize: 8.5, color: Color(0xFFB9D8C6), height: 1.1)),
-            Text('${now.day}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white, height: 1.05)),
+            Text('आज', style: TextStyle(fontSize: 8.5, color: Color(0xFFB9D8C6), height: 1.1)),
+            Text('${now.day}', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: _card, height: 1.05)),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(ovApp == 'udhar' ? Icons.menu_book_outlined : Icons.qr_code_2_rounded, size: 11, color: B.gold2),
-              const SizedBox(width: 2),
-              Text(ovApp == 'udhar' ? 'खाता' : 'QR', style: const TextStyle(fontSize: 9, color: B.gold2, height: 1.2)),
+              Icon(ovApp == 'udhar' ? Icons.menu_book_outlined : Icons.qr_code_2_rounded, size: 11, color: _gl),
+              SizedBox(width: 2),
+              Text(ovApp == 'udhar' ? 'खाता' : 'QR', style: TextStyle(fontSize: 9, color: _gl, height: 1.2)),
             ]),
-            const SizedBox(height: 3),
+            SizedBox(height: 3),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              decoration: const BoxDecoration(gradient: B.goldGrad),
-              child: const Text('बोलो', textAlign: TextAlign.center, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: B.onGold)),
+              padding: EdgeInsets.symmetric(vertical: 2),
+              decoration: BoxDecoration(gradient: B.goldGrad),
+              child: Text('बोलो', textAlign: TextAlign.center, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: B.onGold)),
             ),
           ]),
         ),
@@ -245,21 +252,21 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
       _ => ovApp == 'udhar' ? _khataMini() : _pages(),
     };
     return Container(
-      margin: const EdgeInsets.fromLTRB(6, 6, 4, 6),
+      margin: EdgeInsets.fromLTRB(6, 6, 4, 6),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: B.cream,
+        color: _bg,
         borderRadius: BorderRadius.circular(22),
-        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 22, offset: Offset(0, 8))],
+        boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 22, offset: Offset(0, 8))],
       ),
       child: Stack(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          padding: EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(children: [
             if (view != _V.history) _header(),
             Expanded(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
+                duration: Duration(milliseconds: 200),
                 child: KeyedSubtree(key: ValueKey(view == _V.upis || view == _V.menu || view == _V.pay || view == _V.pick || view == _V.apps ? _V.qr : view), child: content),
               ),
             ),
@@ -280,16 +287,16 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
-              boxShadow: view == _V.apps ? const [BoxShadow(color: B.gold, spreadRadius: 2)] : null,
+              boxShadow: view == _V.apps ? [BoxShadow(color: B.gold, spreadRadius: 2)] : null,
             ),
-            child: const BoloLogo(size: 30),
+            child: BoloLogo(size: 30),
           ),
         ),
         if (ovApp == 'udhar') ...[
-          const SizedBox(width: 6),
+          SizedBox(width: 6),
           GestureDetector(
             onTap: () => setState(() => view = _V.apps),
-            child: const Row(children: [
+            child: Row(children: [
               Icon(Icons.menu_book_outlined, size: 15, color: _ink),
               SizedBox(width: 3),
               Text('उधार खाता', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _ink)),
@@ -297,10 +304,10 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
             ]),
           ),
         ],
-        const Spacer(),
+        Spacer(),
         _roundIcon(Icons.more_vert_rounded, () => setState(() => view = view == _V.menu ? _V.qr : _V.menu),
             on: view == _V.menu),
-        const SizedBox(width: 6),
+        SizedBox(width: 6),
         _roundIcon(Icons.close_rounded, () => view == _V.qr ? _size(_M.small) : setState(() => view = _V.qr)),
       ]);
 
@@ -311,7 +318,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           height: 30,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: on ? _dark : _soft, shape: BoxShape.circle),
-          child: Icon(i, size: 17, color: on ? B.gold2 : _brown),
+          child: Icon(i, size: 17, color: on ? _gl : _brown),
         ),
       );
 
@@ -332,15 +339,15 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
       ),
       _earn(),
       if (n > 1) ...[
-        const SizedBox(height: 6),
+        SizedBox(height: 6),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           for (int i = 0; i < n; i++)
             AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.symmetric(horizontal: 2.5),
+              duration: Duration(milliseconds: 200),
+              margin: EdgeInsets.symmetric(horizontal: 2.5),
               width: i == page ? 16 : 6,
               height: 6,
-              decoration: BoxDecoration(color: i == page ? B.gold : const Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(3)),
+              decoration: BoxDecoration(color: i == page ? B.gold : Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(3)),
             ),
         ]),
       ],
@@ -348,16 +355,16 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   }
 
   Widget _setup() => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Icon(Icons.qr_code_2_rounded, size: 54, color: _brown),
-        const SizedBox(height: 8),
-        const Text('पहले अपनी UPI ID डालें', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: _ink)),
-        const SizedBox(height: 12),
+        Icon(Icons.qr_code_2_rounded, size: 54, color: _brown),
+        SizedBox(height: 8),
+        Text('पहले अपनी UPI ID डालें', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: _ink)),
+        SizedBox(height: 12),
         GestureDetector(
           onTap: () => _openApp('qr:addUpi'),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+            padding: EdgeInsets.symmetric(horizontal: 18, vertical: 9),
             decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(12)),
-            child: const Text('UPI ID डालें ›', style: TextStyle(fontWeight: FontWeight.w700, color: B.onGold)),
+            child: Text('UPI ID डालें ›', style: TextStyle(fontWeight: FontWeight.w700, color: B.onGold)),
           ),
         ),
       ]);
@@ -366,68 +373,68 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     final m = c.mark;
     return Column(children: [
       Text(c.name.isEmpty ? 'मेरी दुकान' : c.name,
-          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
       GestureDetector(
         onTap: () => setState(() {
           view = _V.pad;
           buf = w.amt > 0 ? '${w.amt}' : '';
         }),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: B.gold, width: 2))),
+          padding: EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: B.gold, width: 2))),
           child: Text(w.amt > 0 ? '₹ ${w.amt}' : '₹ —',
-              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _ink, height: 1.15)),
+              style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _ink, height: 1.15)),
         ),
       ),
-      const SizedBox(height: 6),
+      SizedBox(height: 6),
       Expanded(
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: _edge)),
+          padding: EdgeInsets.fromLTRB(8, 8, 8, 6),
+          decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14), border: Border.all(color: _edge)),
           child: Column(children: [
             Expanded(child: Center(child: BadgeQr(data: w.upiLink(), badge: m.short, color: m.color, img: c.hasImg ? c.img : ''))),
-            const SizedBox(height: 2),
-            Text(c.upi, style: const TextStyle(fontSize: 10, color: _muted, letterSpacing: 0.2)),
-            const SizedBox(height: 5),
+            SizedBox(height: 2),
+            Text(c.upi, style: TextStyle(fontSize: 10, color: _muted, letterSpacing: 0.2)),
+            SizedBox(height: 5),
             GestureDetector(
               onTap: () => setState(() {
                 view = _V.upis;
                 rowMenu = null;
               }),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(color: B.cream, borderRadius: BorderRadius.circular(11), border: Border.all(color: _edge)),
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.circular(11), border: Border.all(color: _edge)),
                 child: Row(children: [
                   UpiBadge(c, size: 22),
-                  const SizedBox(width: 7),
+                  SizedBox(width: 7),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(m.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink, height: 1.1)),
-                      Text('${w.upis.length} UPI ID सेव हैं', style: const TextStyle(fontSize: 9.5, color: _muted, height: 1.2)),
+                      Text(m.name, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink, height: 1.1)),
+                      Text('${w.upis.length} UPI ID सेव हैं', style: TextStyle(fontSize: 9.5, color: _muted, height: 1.2)),
                     ]),
                   ),
-                  const Text('बदलें', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF8A6A22))),
-                  const Icon(Icons.expand_more_rounded, size: 16, color: Color(0xFF8A6A22)),
+                  Text('बदलें', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF8A6A22))),
+                  Icon(Icons.expand_more_rounded, size: 16, color: Color(0xFF8A6A22)),
                 ]),
               ),
             ),
           ]),
         ),
       ),
-      const SizedBox(height: 7),
+      SizedBox(height: 7),
       FittedBox(
         child: Row(children: [
           for (final v in [0, 100, 200, 500, 1000])
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
+              padding: EdgeInsets.symmetric(horizontal: 2),
               child: GestureDetector(
                 onTap: () => _setAmt(v),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  padding: EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   decoration: BoxDecoration(color: w.amt == v ? _dark : _soft, borderRadius: BorderRadius.circular(10)),
                   child: Text(v == 0 ? 'खुली' : '₹$v',
-                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: w.amt == v ? B.gold2 : _brown)),
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: w.amt == v ? _gl : _brown)),
                 ),
               ),
             ),
@@ -439,27 +446,27 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   Widget _extraPage(ExtraQr e) => Column(children: [
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(e.iconData, size: 17, color: _ink),
-          const SizedBox(width: 5),
+          SizedBox(width: 5),
           Flexible(
             child: Text(e.title.isEmpty ? e.kindName : e.title,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
           ),
         ]),
-        Text(e.hint, style: const TextStyle(fontSize: 10.5, color: _muted)),
-        const SizedBox(height: 6),
+        Text(e.hint, style: TextStyle(fontSize: 10.5, color: _muted)),
+        SizedBox(height: 6),
         Expanded(
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: _edge)),
+            padding: EdgeInsets.all(8),
+            decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14), border: Border.all(color: _edge)),
             child: Column(children: [
               Expanded(child: Center(child: BadgeQr(data: e.data, icon: e.iconData, badge: '', color: _dark))),
-              const SizedBox(height: 3),
-              Text(e.line, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: _muted)),
+              SizedBox(height: 3),
+              Text(e.line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: _muted)),
             ]),
           ),
         ),
-        const SizedBox(height: 4),
+        SizedBox(height: 4),
       ]);
 
   // ───── लोगो दबाया: पॉपअप में कौन सा ऐप दिखे ─────
@@ -482,20 +489,20 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         right: 0,
         top: 46,
         child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          margin: EdgeInsets.symmetric(horizontal: 2),
+          padding: EdgeInsets.fromLTRB(12, 12, 12, 12),
           decoration: BoxDecoration(
-            color: B.cream,
+            color: _bg,
             borderRadius: BorderRadius.circular(20),
-            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 8))],
+            boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 8))],
           ),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('पॉपअप में कौन सा ऐप दिखे?', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _ink)),
-            const SizedBox(height: 10),
+            Text('पॉपअप में कौन सा ऐप दिखे?', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _ink)),
+            SizedBox(height: 10),
             GridView.count(
               crossAxisCount: 3,
               shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
+              physics: NeverScrollableScrollPhysics(),
               mainAxisSpacing: 7,
               crossAxisSpacing: 7,
               childAspectRatio: 0.95,
@@ -511,7 +518,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                         opacity: ready ? 1 : 0.45,
                         child: Container(
                           decoration: BoxDecoration(
-                            color: on ? const Color(0xFFFFF8E6) : Colors.white,
+                            color: on ? Color(0xFFFFF8E6) : _card,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(color: on ? B.goldDeep : _edge, width: on ? 1.6 : 1),
                           ),
@@ -522,19 +529,19 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                                   width: 32,
                                   height: 32,
                                   decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(10)),
-                                  child: Icon(iconOf(id), size: 18, color: B.gold2),
+                                  child: Icon(iconOf(id), size: 18, color: _gl),
                                 ),
-                                const SizedBox(height: 4),
+                                SizedBox(height: 4),
                                 FittedBox(
                                   child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                                    child: Text(a?.name ?? id, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _ink)),
+                                    padding: EdgeInsets.symmetric(horizontal: 3),
+                                    child: Text(a?.name ?? id, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _ink)),
                                   ),
                                 ),
-                                if (!ready) const Text('जल्द', style: TextStyle(fontSize: 9, color: _muted)),
+                                if (!ready) Text('जल्द', style: TextStyle(fontSize: 9, color: _muted)),
                               ]),
                             ),
-                            if (on) const Positioned(top: 4, right: 6, child: Icon(Icons.check_rounded, size: 14, color: _green)),
+                            if (on) Positioned(top: 4, right: 6, child: Icon(Icons.check_rounded, size: 14, color: _green)),
                           ]),
                         ),
                       ),
@@ -542,22 +549,22 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                   }),
               ],
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             GestureDetector(
               onTap: () => _openApp(),
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(12)),
-                child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(Icons.open_in_new_rounded, size: 15, color: B.gold2),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.open_in_new_rounded, size: 15, color: _gl),
                   SizedBox(width: 6),
-                  Text('पूरी स्क्रीन पर बोलो खोलें', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: B.gold2)),
+                  Text('पूरी स्क्रीन पर बोलो खोलें', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _gl)),
                 ]),
               ),
             ),
-            const SizedBox(height: 6),
-            const Center(child: Text('जो चुनेंगे, अगली बार पट्टी दबाने पर वही खुलेगा', style: TextStyle(fontSize: 9.5, color: _muted))),
+            SizedBox(height: 6),
+            Center(child: Text('जो चुनेंगे, अगली बार पट्टी दबाने पर वही खुलेगा', style: TextStyle(fontSize: 9.5, color: _muted))),
           ]),
         ),
       );
@@ -566,21 +573,21 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   Widget _khataMini() {
     final top = [...kh.list.where((c) => c.bal != 0)]..sort((a, b) => b.bal.abs().compareTo(a.bal.abs()));
     return Column(children: [
-      const SizedBox(height: 8),
+      SizedBox(height: 8),
       Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(color: const Color(0xFFF6EFDF), borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(color: Color(0xFFF6EFDF), borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('लेने हैं', style: TextStyle(fontSize: 9.5, color: _muted)),
-              Text(rs(kh.lene), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _red)),
+              Text('लेने हैं', style: TextStyle(fontSize: 9.5, color: _muted)),
+              Text(rs(kh.lene), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _red)),
             ]),
           ),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('देने हैं', style: TextStyle(fontSize: 9.5, color: _muted)),
-              Text(rs(kh.dene), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _green)),
+              Text('देने हैं', style: TextStyle(fontSize: 9.5, color: _muted)),
+              Text(rs(kh.dene), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _green)),
             ]),
           ),
         ]),
@@ -589,24 +596,24 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         GestureDetector(
           onTap: () => _openApp('udhar'),
           child: Container(
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-            decoration: BoxDecoration(color: const Color(0xFFE8F5EC), borderRadius: BorderRadius.circular(10)),
+            margin: EdgeInsets.only(top: 6),
+            padding: EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+            decoration: BoxDecoration(color: Color(0xFFE8F5EC), borderRadius: BorderRadius.circular(10)),
             child: Row(children: [
-              const Icon(Icons.call_received_rounded, size: 14, color: _green),
-              const SizedBox(width: 5),
+              Icon(Icons.call_received_rounded, size: 14, color: _green),
+              SizedBox(width: 5),
               Expanded(
                 child: Text('${kh.pending.length} भुगतान आए — किसके खाते में?',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: _green, fontWeight: FontWeight.w700)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: _green, fontWeight: FontWeight.w700)),
               ),
             ]),
           ),
         ),
-      const SizedBox(height: 6),
-      Align(alignment: Alignment.centerLeft, child: Text(top.isEmpty ? '' : 'ज़्यादा बाकी', style: const TextStyle(fontSize: 10, color: _muted))),
+      SizedBox(height: 6),
+      Align(alignment: Alignment.centerLeft, child: Text(top.isEmpty ? '' : 'ज़्यादा बाकी', style: TextStyle(fontSize: 10, color: _muted))),
       Expanded(
         child: top.isEmpty
-            ? const Center(
+            ? Center(
                 child: Text('अभी कोई बाकी नहीं।\n"बोलकर लिखें" दबाकर कहें "रमेश 500 उधार"', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: _muted, height: 1.5)),
               )
             : ListView(padding: EdgeInsets.zero, children: [
@@ -614,25 +621,25 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                   GestureDetector(
                     onTap: () => _openApp('udhar'),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 7),
-                      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
+                      padding: EdgeInsets.symmetric(vertical: 7),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
                       child: Row(children: [
                         Container(
                           width: 26,
                           height: 26,
                           alignment: Alignment.center,
-                          decoration: const BoxDecoration(color: _soft, shape: BoxShape.circle),
-                          child: Text(c.name.characters.first, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _brown)),
+                          decoration: BoxDecoration(color: _soft, shape: BoxShape.circle),
+                          child: Text(c.name.characters.first, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _brown)),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: _ink))),
+                        SizedBox(width: 8),
+                        Expanded(child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: _ink))),
                         Text(rs(c.bal.abs()), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: c.bal > 0 ? _red : _green)),
                       ]),
                     ),
                   ),
               ]),
       ),
-      const SizedBox(height: 6),
+      SizedBox(height: 6),
       Row(children: [
         Expanded(
           child: GestureDetector(
@@ -640,23 +647,23 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
             child: Container(
               height: 36,
               decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(11)),
-              child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(Icons.mic_none_rounded, size: 16, color: B.gold2),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.mic_none_rounded, size: 16, color: _gl),
                 SizedBox(width: 5),
-                Text('बोलकर लिखें', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: B.gold2)),
+                Text('बोलकर लिखें', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _gl)),
               ]),
             ),
           ),
         ),
-        const SizedBox(width: 6),
+        SizedBox(width: 6),
         Expanded(
           child: GestureDetector(
             onTap: () => _openApp('udhar'),
             child: Container(
               height: 36,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(11), border: Border.all(color: _dark, width: 1.3)),
-              child: const Text('पूरा खाता ›', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _dark)),
+              decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(11), border: Border.all(color: _onCard, width: 1.3)),
+              child: Text('पूरा खाता ›', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _onCard)),
             ),
           ),
         ),
@@ -675,25 +682,25 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           day = null;
         }),
         child: Container(
-          margin: const EdgeInsets.only(top: 7),
-          padding: const EdgeInsets.fromLTRB(9, 6, 6, 6),
-          decoration: BoxDecoration(color: const Color(0xFFF6EFDF), borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
+          margin: EdgeInsets.only(top: 7),
+          padding: EdgeInsets.fromLTRB(9, 6, 6, 6),
+          decoration: BoxDecoration(color: Color(0xFFF6EFDF), borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
           child: Row(children: [
-            const Icon(Icons.account_balance_wallet_outlined, size: 17, color: Color(0xFF8A6A22)),
-            const SizedBox(width: 8),
+            Icon(Icons.account_balance_wallet_outlined, size: 17, color: Color(0xFF8A6A22)),
+            SizedBox(width: 8),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(rs(sum), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: _ink, height: 1.1)),
+                Text(rs(sum), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: _ink, height: 1.1)),
                 Text(w.listenOn ? 'आज · ${today.length} भुगतान' : 'पैसा मिलने की आवाज़ चालू करें',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9.5, color: _muted)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 9.5, color: _muted)),
               ]),
             ),
-            const Text('History', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF8A6A22))),
-            const Icon(Icons.chevron_right_rounded, size: 15, color: Color(0xFF8A6A22)),
+            Text('History', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF8A6A22))),
+            Icon(Icons.chevron_right_rounded, size: 15, color: Color(0xFF8A6A22)),
           ]),
         ),
       ),
-      const SizedBox(height: 6),
+      SizedBox(height: 6),
       Row(children: [
         Expanded(
           child: GestureDetector(
@@ -702,30 +709,30 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                 view = _V.qr;
                 page = 0;
               });
-              if (pager.hasClients) pager.animateToPage(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+              if (pager.hasClients) pager.animateToPage(0, duration: Duration(milliseconds: 250), curve: Curves.easeOut);
             },
             child: Container(
               height: 36,
               decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(11)),
-              child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(Icons.south_rounded, size: 16, color: B.gold2),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.south_rounded, size: 16, color: _gl),
                 SizedBox(width: 5),
-                Text('Receive', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: B.gold2)),
+                Text('Receive', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _gl)),
               ]),
             ),
           ),
         ),
-        const SizedBox(width: 6),
+        SizedBox(width: 6),
         Expanded(
           child: GestureDetector(
             onTap: _openPay,
             child: Container(
               height: 36,
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(11), border: Border.all(color: _dark, width: 1.3)),
-              child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(Icons.north_rounded, size: 16, color: _dark),
+              decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(11), border: Border.all(color: _onCard, width: 1.3)),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.north_rounded, size: 16, color: _onCard),
                 SizedBox(width: 5),
-                Text('Pay', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _dark)),
+                Text('Pay', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _onCard)),
               ]),
             ),
           ),
@@ -796,17 +803,17 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         child: GestureDetector(
           onTap: () => setState(() => view = _V.qr),
           child: Container(
-            color: const Color(0x73140E04),
+            color: Color(0x73140E04),
             alignment: Alignment.bottomCenter,
             child: GestureDetector(
               onTap: () {},
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                decoration: const BoxDecoration(color: B.cream, borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                padding: EdgeInsets.fromLTRB(12, 8, 12, 12),
+                decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(2)))),
-                  const SizedBox(height: 10),
+                  Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(2)))),
+                  SizedBox(height: 10),
                   ...children,
                 ]),
               ),
@@ -821,28 +828,28 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           onTap: onTap,
           onLongPress: onLong,
           child: Container(
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: _edge)),
+            decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14), border: Border.all(color: _edge)),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               icon,
-              const SizedBox(height: 5),
+              SizedBox(height: 5),
               FittedBox(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(name, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _ink)),
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(name, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _ink)),
                 ),
               ),
             ]),
           ),
         );
     return _sheetBox(children: [
-      const Text('किससे पैसे भेजें?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
-      const Text('ऐप चुनें — वही खुलेगा, फिर किसी को भी भेजें', style: TextStyle(fontSize: 10, color: _muted)),
-      const SizedBox(height: 10),
+      Text('किससे पैसे भेजें?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
+      Text('ऐप चुनें — वही खुलेगा, फिर किसी को भी भेजें', style: TextStyle(fontSize: 10, color: _muted)),
+      SizedBox(height: 10),
       if (list == null)
-        const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+        Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
       else
         ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 250),
+          constraints: BoxConstraints(maxHeight: 250),
           child: GridView.count(
             crossAxisCount: 3,
             shrinkWrap: true,
@@ -865,7 +872,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(border: Border.all(color: B.gold, width: 1.4), borderRadius: BorderRadius.circular(9)),
-                  child: const Icon(Icons.add_rounded, color: Color(0xFF8A6A22), size: 20),
+                  child: Icon(Icons.add_rounded, color: Color(0xFF8A6A22), size: 20),
                 ),
                 'ऐप जोड़ें',
                 _openPick,
@@ -873,8 +880,8 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
             ],
           ),
         ),
-      const SizedBox(height: 8),
-      const Center(child: Text('बोलो पैसे नहीं छूता — भुगतान आपके UPI ऐप में ही होगा', style: TextStyle(fontSize: 9.5, color: _muted))),
+      SizedBox(height: 8),
+      Center(child: Text('बोलो पैसे नहीं छूता — भुगतान आपके UPI ऐप में ही होगा', style: TextStyle(fontSize: 9.5, color: _muted))),
     ]);
   }
 
@@ -883,16 +890,16 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     final all = _allApps;
     return _sheetBox(children: [
       Row(children: [
-        GestureDetector(onTap: () => setState(() => view = _V.pay), child: const Icon(Icons.arrow_back_rounded, size: 19, color: _brown)),
-        const SizedBox(width: 8),
-        const Text('कौन सा ऐप जोड़ें?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
+        GestureDetector(onTap: () => setState(() => view = _V.pay), child: Icon(Icons.arrow_back_rounded, size: 19, color: _brown)),
+        SizedBox(width: 8),
+        Text('कौन सा ऐप जोड़ें?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
       ]),
-      const SizedBox(height: 8),
+      SizedBox(height: 8),
       if (all == null)
-        const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+        Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
       else
         ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 290),
+          constraints: BoxConstraints(maxHeight: 290),
           child: ListView.builder(
             shrinkWrap: true,
             itemCount: all.length,
@@ -906,12 +913,12 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                   await _openPay();
                 },
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  padding: EdgeInsets.symmetric(vertical: 6),
                   child: Row(children: [
                     _appIcon(a.$1, 28),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(a.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: _ink))),
-                    const Icon(Icons.add_circle_outline_rounded, size: 18, color: Color(0xFF8A6A22)),
+                    SizedBox(width: 10),
+                    Expanded(child: Text(a.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: _ink))),
+                    Icon(Icons.add_circle_outline_rounded, size: 18, color: Color(0xFF8A6A22)),
                   ]),
                 ),
               );
@@ -936,11 +943,11 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
       if (last == null || !same(last, x.t)) {
         final dayTotal = list.where((y) => same(y.t, x.t)).fold<double>(0, (a, b) => a + b.amt);
         rows.add(Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 2),
+          padding: EdgeInsets.only(top: 10, bottom: 2),
           child: Row(children: [
-            Text(dayName(x.t), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: _brown)),
-            const Spacer(),
-            Text(rs(dayTotal), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _brown)),
+            Text(dayName(x.t), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: _brown)),
+            Spacer(),
+            Text(rs(dayTotal), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _brown)),
           ]),
         ));
         last = x.t;
@@ -951,12 +958,12 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     return Column(children: [
       Row(children: [
         _roundIcon(Icons.arrow_back_rounded, () => setState(() => view = _V.qr)),
-        const SizedBox(width: 8),
-        const Text('History', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _ink)),
-        const Spacer(),
+        SizedBox(width: 8),
+        Text('History', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _ink)),
+        Spacer(),
         _roundIcon(Icons.close_rounded, () => _size(_M.small)),
       ]),
-      const SizedBox(height: 8),
+      SizedBox(height: 8),
       SizedBox(
         height: 30,
         child: ListView(scrollDirection: Axis.horizontal, children: [
@@ -965,25 +972,25 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         ]),
       ),
       Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        margin: EdgeInsets.only(top: 8),
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(14)),
         child: Row(children: [
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(rs(sum), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: B.gold2, height: 1.1)),
+            Text(rs(sum), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _gl, height: 1.1)),
             Text('${list.length} भुगतान · ${day == null ? 'सभी' : dayName(day!)}',
-                style: const TextStyle(fontSize: 10, color: Color(0xFFC9B88F))),
+                style: TextStyle(fontSize: 10, color: Color(0xFFC9B88F))),
           ]),
-          const Spacer(),
+          Spacer(),
           GestureDetector(
             onTap: () async {
               await w.setSpeak(!w.speak);
               setState(() {});
             },
             child: Row(children: [
-              Icon(w.speak ? Icons.volume_up_rounded : Icons.volume_off_rounded, size: 16, color: B.gold2),
-              const SizedBox(width: 4),
-              Text(w.speak ? 'आवाज़ चालू' : 'आवाज़ बंद', style: const TextStyle(fontSize: 10.5, color: B.gold2)),
+              Icon(w.speak ? Icons.volume_up_rounded : Icons.volume_off_rounded, size: 16, color: _gl),
+              SizedBox(width: 4),
+              Text(w.speak ? 'आवाज़ चालू' : 'आवाज़ बंद', style: TextStyle(fontSize: 10.5, color: _gl)),
             ]),
           ),
         ]),
@@ -992,7 +999,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         child: !w.listenOn && w.log.isEmpty
             ? _listenSetup()
             : rows.isEmpty
-                ? const Center(child: Text('इस दिन कोई भुगतान नहीं', style: TextStyle(fontSize: 12.5, color: _muted)))
+                ? Center(child: Text('इस दिन कोई भुगतान नहीं', style: TextStyle(fontSize: 12.5, color: _muted)))
                 : ListView(padding: EdgeInsets.zero, children: rows),
       ),
     ]);
@@ -1001,42 +1008,42 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   Widget _dayChip(String t, bool on, VoidCallback onTap, {IconData? icon}) => GestureDetector(
         onTap: onTap,
         child: Container(
-          margin: const EdgeInsets.only(right: 5),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          margin: EdgeInsets.only(right: 5),
+          padding: EdgeInsets.symmetric(horizontal: 10),
           alignment: Alignment.center,
           decoration: BoxDecoration(color: on ? _dark : _soft, borderRadius: BorderRadius.circular(10)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) ...[Icon(icon, size: 13, color: on ? B.gold2 : _brown), const SizedBox(width: 4)],
-            Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: on ? B.gold2 : _brown)),
+            if (icon != null) ...[Icon(icon, size: 13, color: on ? _gl : _brown), SizedBox(width: 4)],
+            Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: on ? _gl : _brown)),
           ]),
         ),
       );
 
   Widget _txRow(PayTx x) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
+        padding: EdgeInsets.symmetric(vertical: 7),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
         child: Row(children: [
           Container(
             width: 30,
             height: 30,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(color: _soft, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: _soft, shape: BoxShape.circle),
             child: x.from.isEmpty
-                ? const Icon(Icons.person_outline_rounded, size: 16, color: _brown)
+                ? Icon(Icons.person_outline_rounded, size: 16, color: _brown)
                 : Text(x.from.characters.first.toUpperCase(),
-                    style: const TextStyle(fontWeight: FontWeight.w800, color: _brown, fontSize: 13)),
+                    style: TextStyle(fontWeight: FontWeight.w800, color: _brown, fontSize: 13)),
           ),
-          const SizedBox(width: 9),
+          SizedBox(width: 9),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(x.from.isEmpty ? 'नाम नहीं आया' : x.from,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _ink)),
-              Text('${x.app} · ${hhmm(x.t)}', style: const TextStyle(fontSize: 10, color: _muted)),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _ink)),
+              Text('${x.app} · ${hhmm(x.t)}', style: TextStyle(fontSize: 10, color: _muted)),
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('+${rs(x.amt)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _green)),
-            const Row(children: [
+            Text('+${rs(x.amt)}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _green)),
+            Row(children: [
               Icon(Icons.check_rounded, size: 11, color: _muted),
               Text(' मिला', style: TextStyle(fontSize: 9.5, color: _muted)),
             ]),
@@ -1045,34 +1052,34 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
       );
 
   Widget _listenSetup() => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Icon(Icons.notifications_active_outlined, size: 40, color: _brown),
-        const SizedBox(height: 8),
-        const Text('पैसा आते ही बोलकर बताएगा और यहाँ लिस्ट बनेगी',
+        Icon(Icons.notifications_active_outlined, size: 40, color: _brown),
+        SizedBox(height: 8),
+        Text('पैसा आते ही बोलकर बताएगा और यहाँ लिस्ट बनेगी',
             textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: _ink)),
-        const SizedBox(height: 4),
-        const Text('इसके लिए एक बार अनुमति देनी है', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: _muted)),
-        const SizedBox(height: 12),
+        SizedBox(height: 4),
+        Text('इसके लिए एक बार अनुमति देनी है', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: _muted)),
+        SizedBox(height: 12),
         GestureDetector(
           onTap: () => _openApp('pay:setup'),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+            padding: EdgeInsets.symmetric(horizontal: 18, vertical: 9),
             decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(12)),
-            child: const Text('चालू करें ›', style: TextStyle(fontWeight: FontWeight.w700, color: B.onGold)),
+            child: Text('चालू करें ›', style: TextStyle(fontWeight: FontWeight.w700, color: B.onGold)),
           ),
         ),
       ]);
 
   // ───── ⋮ मेनू ─────
   Widget _menu() {
-    Widget item(IconData i, String t, VoidCallback onTap, {Color c = _ink}) => InkWell(
+    Widget item(IconData i, String t, VoidCallback onTap, {Color? c}) => InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
             child: Row(children: [
-              Icon(i, size: 18, color: c == _ink ? _brown : c),
-              const SizedBox(width: 10),
-              Expanded(child: Text(t, style: TextStyle(fontSize: 12.5, color: c))),
+              Icon(i, size: 18, color: c ?? _brown),
+              SizedBox(width: 10),
+              Expanded(child: Text(t, style: TextStyle(fontSize: 12.5, color: c ?? _ink))),
             ]),
           ),
         );
@@ -1082,16 +1089,16 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         child: Container(
           color: Colors.black.withValues(alpha: 0.08),
           alignment: Alignment.topRight,
-          padding: const EdgeInsets.fromLTRB(40, 46, 12, 0),
+          padding: EdgeInsets.fromLTRB(40, 46, 12, 0),
           child: GestureDetector(
             onTap: () {},
             child: Container(
               width: 210,
-              padding: const EdgeInsets.all(6),
+              padding: EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: _card,
                 borderRadius: BorderRadius.circular(14),
-                boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 8))],
+                boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 8))],
               ),
               child: Material(
                 color: Colors.transparent,
@@ -1124,15 +1131,15 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
       child: GestureDetector(
         onTap: () => setState(() => view = _V.qr),
         child: Container(
-          color: const Color(0x73140E04),
+          color: Color(0x73140E04),
           alignment: Alignment.bottomCenter,
           child: GestureDetector(
             onTap: () => setState(() => rowMenu = null),
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              decoration: const BoxDecoration(
-                color: B.cream,
+              padding: EdgeInsets.fromLTRB(12, 8, 12, 12),
+              decoration: BoxDecoration(
+                color: _bg,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
                 boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 24, offset: Offset(0, -6))],
               ),
@@ -1140,31 +1147,31 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                 color: Colors.transparent,
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Center(
-                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(2))),
+                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(2))),
                   ),
-                  const SizedBox(height: 10),
-                  const Text('किस UPI ID पर पैसा लें?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 10),
+                  Text('किस UPI ID पर पैसा लें?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
+                  SizedBox(height: 8),
                   Row(children: [
                     Expanded(child: _scanBtn(Icons.photo_camera_outlined, 'कैमरे से QR', () => _openApp('qr:scan'))),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     Expanded(child: _scanBtn(Icons.image_outlined, 'गैलरी से QR', () => _openApp('qr:gallery'))),
                   ]),
-                  const SizedBox(height: 2),
+                  SizedBox(height: 2),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 300),
+                    constraints: BoxConstraints(maxHeight: 300),
                     child: SingleChildScrollView(
                       child: Column(children: [for (int i = 0; i < w.upis.length; i++) _upiRow(i)]),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   GestureDetector(
                     onTap: () => _openApp('qr:addUpi'),
                     child: Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      padding: EdgeInsets.symmetric(vertical: 9),
                       decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: B.gold, width: 1.3)),
-                      child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                         Icon(Icons.add_rounded, size: 17, color: Color(0xFF8A6A22)),
                         SizedBox(width: 4),
                         Text('नई UPI ID जोड़ें', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF8A6A22))),
@@ -1183,12 +1190,12 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   Widget _scanBtn(IconData i, String t, VoidCallback onTap) => GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
+          padding: EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
           child: Column(children: [
-            Icon(i, size: 20, color: const Color(0xFF8A6A22)),
-            const SizedBox(height: 3),
-            Text(t, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _ink)),
+            Icon(i, size: 20, color: Color(0xFF8A6A22)),
+            SizedBox(height: 3),
+            Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _ink)),
           ]),
         ),
       );
@@ -1208,28 +1215,28 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           await w.save();
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
           child: Row(children: [
             UpiBadge(u, size: 30),
-            const SizedBox(width: 9),
+            SizedBox(width: 9),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(i == 0 ? '${m.name} · मुख्य' : m.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
-                Text(u.upi, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: _muted)),
+                Text(i == 0 ? '${m.name} · मुख्य' : m.name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
+                Text(u.upi, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: _muted)),
               ]),
             ),
             Container(
-              margin: const EdgeInsets.only(right: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              margin: EdgeInsets.only(right: 4),
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(color: (u.ok ? _green : B.goldDeep).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(7)),
-              child: Text(u.ok ? '✓ नाम सही' : 'जाँचें', style: TextStyle(fontSize: 9.5, color: u.ok ? _green : const Color(0xFF8A6A22))),
+              child: Text(u.ok ? '✓ नाम सही' : 'जाँचें', style: TextStyle(fontSize: 9.5, color: u.ok ? _green : Color(0xFF8A6A22))),
             ),
-            if (i == w.sel) const Icon(Icons.check_circle_rounded, size: 18, color: _green),
+            if (i == w.sel) Icon(Icons.check_circle_rounded, size: 18, color: _green),
             GestureDetector(
               onTap: () => setState(() => rowMenu = open ? null : i),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 2, 4),
+                padding: EdgeInsets.fromLTRB(8, 4, 2, 4),
                 child: Icon(Icons.more_vert_rounded, size: 19, color: open ? _ink : _muted),
               ),
             ),
@@ -1237,16 +1244,16 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         ),
       ),
       AnimatedSize(
-        duration: const Duration(milliseconds: 180),
+        duration: Duration(milliseconds: 180),
         child: !open
-            ? const SizedBox(width: double.infinity)
+            ? SizedBox(width: double.infinity)
             : Container(
-                margin: const EdgeInsets.only(top: 4, bottom: 4),
-                padding: const EdgeInsets.all(4),
+                margin: EdgeInsets.only(top: 4, bottom: 4),
+                padding: EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: _card,
                   borderRadius: BorderRadius.circular(12),
-                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4))],
+                  boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4))],
                 ),
                 child: Row(children: [
                   _rowAct(Icons.edit_outlined, 'Edit', _ink, () => _openApp('qr:edit:$i')),
@@ -1278,10 +1285,10 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           onTap: onTap,
           borderRadius: BorderRadius.circular(9),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 7),
+            padding: EdgeInsets.symmetric(vertical: 7),
             child: Column(children: [
-              Icon(i, size: 18, color: c == _ink ? _brown : c),
-              const SizedBox(height: 2),
+              Icon(i, size: 18, color: c ?? _brown),
+              SizedBox(height: 2),
               Text(t, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c)),
             ]),
           ),
@@ -1292,7 +1299,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   Widget _pad() {
     Widget key(String k) => Expanded(
           child: Padding(
-            padding: const EdgeInsets.all(3),
+            padding: EdgeInsets.all(3),
             child: GestureDetector(
               onTap: () => setState(() {
                 if (k == '⌫') {
@@ -1304,23 +1311,23 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
               child: Container(
                 height: 46,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
+                decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
                 child: k == '⌫'
-                    ? const Icon(Icons.backspace_outlined, size: 19, color: _ink)
-                    : Text(k, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: _ink)),
+                    ? Icon(Icons.backspace_outlined, size: 19, color: _ink)
+                    : Text(k, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: _ink)),
               ),
             ),
           ),
         );
     return Column(children: [
-      const SizedBox(height: 4),
-      const Text('रकम डालें', style: TextStyle(fontSize: 12, color: _muted)),
+      SizedBox(height: 4),
+      Text('रकम डालें', style: TextStyle(fontSize: 12, color: _muted)),
       Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: B.gold, width: 2))),
-        child: Text('₹ ${buf.isEmpty ? '0' : buf}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: _ink)),
+        padding: EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: B.gold, width: 2))),
+        child: Text('₹ ${buf.isEmpty ? '0' : buf}', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: _ink)),
       ),
-      const Spacer(),
+      Spacer(),
       Row(children: [key('1'), key('2'), key('3')]),
       Row(children: [key('4'), key('5'), key('6')]),
       Row(children: [key('7'), key('8'), key('9')]),
@@ -1329,48 +1336,48 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         key('0'),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.all(3),
+            padding: EdgeInsets.all(3),
             child: GestureDetector(
               onTap: () => _setAmt(int.tryParse(buf) ?? 0),
               child: Container(
                 height: 46,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(12)),
-                child: const FittedBox(child: Text('✓ QR बनाओ', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: B.onGold))),
+                child: FittedBox(child: Text('✓ QR बनाओ', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: B.onGold))),
               ),
             ),
           ),
         ),
       ]),
-      const SizedBox(height: 4),
-      const Text('खाली छोड़ें तो ग्राहक रकम ख़ुद भरेगा', style: TextStyle(fontSize: 10.5, color: _muted)),
+      SizedBox(height: 4),
+      Text('खाली छोड़ें तो ग्राहक रकम ख़ुद भरेगा', style: TextStyle(fontSize: 10.5, color: _muted)),
     ]);
   }
 
   // ───── दबाकर रखें = रानी ─────
   Widget _rani() {
     return Container(
-      margin: const EdgeInsets.fromLTRB(6, 6, 4, 6),
+      margin: EdgeInsets.fromLTRB(6, 6, 4, 6),
       decoration: BoxDecoration(
         color: B.panel,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: B.line),
-        boxShadow: const [BoxShadow(color: Colors.black87, blurRadius: 22, offset: Offset(0, 8))],
+        boxShadow: [BoxShadow(color: Colors.black87, blurRadius: 22, offset: Offset(0, 8))],
       ),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: EdgeInsets.fromLTRB(14, 12, 14, 14),
       child: Column(children: [
         Row(children: [
           Container(
             width: 26,
             height: 26,
-            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [B.gold2, B.gold, Color(0xFF8A6A22)])),
+            decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [_gl, B.gold, Color(0xFF8A6A22)])),
           ),
-          const SizedBox(width: 8),
-          const Text('रानी', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: B.gold2)),
-          const Spacer(),
-          GestureDetector(onTap: () => _size(_M.small), child: const Text('✕', style: TextStyle(fontSize: 19, color: B.dim))),
+          SizedBox(width: 8),
+          Text('रानी', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _gl)),
+          Spacer(),
+          GestureDetector(onTap: () => _size(_M.small), child: Text('✕', style: TextStyle(fontSize: 19, color: B.dim))),
         ]),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         AnimatedBuilder(
           animation: pulse,
           builder: (_, __) => Container(
@@ -1379,32 +1386,32 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const RadialGradient(center: Alignment(-0.2, -0.3), colors: [B.gold2, B.gold, Color(0xFF7D5E1C)]),
+              gradient: RadialGradient(center: Alignment(-0.2, -0.3), colors: [_gl, B.gold, Color(0xFF7D5E1C)]),
               boxShadow: [
                 BoxShadow(color: B.gold.withValues(alpha: 0.18), spreadRadius: 8 + 8 * pulse.value),
                 BoxShadow(color: B.gold.withValues(alpha: 0.45), blurRadius: 36),
               ],
             ),
-            child: const Text('🎙️', style: TextStyle(fontSize: 40)),
+            child: Text('🎙️', style: TextStyle(fontSize: 40)),
           ),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         AnimatedBuilder(
           animation: pulse,
           builder: (_, __) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             for (int i = 0; i < 12; i++)
               Container(
-                margin: const EdgeInsets.symmetric(horizontal: 2),
+                margin: EdgeInsets.symmetric(horizontal: 2),
                 width: 4,
                 height: 8 + 20 * (0.5 + 0.5 * math.sin(pulse.value * math.pi * 2 + i * 0.7)).abs(),
                 decoration: BoxDecoration(color: B.gold, borderRadius: BorderRadius.circular(3)),
               ),
           ]),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         Text(raniMsg.isEmpty ? 'नीचे से चुनें · बोलकर आदेश अगले वर्ज़न में' : raniMsg,
-            textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: B.dim)),
-        const Spacer(),
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: B.dim)),
+        Spacer(),
         Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.center, children: [
           _chip('💬 WhatsApp खोलो', () => _launchPkg('com.whatsapp', 'WhatsApp')),
           _chip('▶️ YouTube खोलो', () => _launchPkg('com.google.android.youtube', 'YouTube')),
@@ -1422,9 +1429,9 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   Widget _chip(String t, VoidCallback onTap) => GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.line)),
-          child: Text(t, style: const TextStyle(fontSize: 12, color: B.txt)),
+          child: Text(t, style: TextStyle(fontSize: 12, color: B.txt)),
         ),
       );
 }

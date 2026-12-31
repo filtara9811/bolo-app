@@ -11,13 +11,10 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Color(0xFF100E0A),
-  ));
   await Store.i.load();
-  runApp(const BoloApp());
+  final p = await SharedPreferences.getInstance();
+  ThemeCtl.apply(p.getString('themeMode') ?? 'dark');
+  runApp(BoloApp());
   _refreshLock();
 }
 
@@ -25,11 +22,23 @@ class BoloApp extends StatelessWidget {
   const BoloApp({super.key});
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'बोलो',
-      debugShowCheckedModeBanner: false,
-      theme: boloTheme(),
-      home: const HomeShell(),
+    return ValueListenableBuilder<String>(
+      valueListenable: ThemeCtl.mode,
+      builder: (_, m, __) {
+        SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: B.dark ? Brightness.light : Brightness.dark,
+          systemNavigationBarColor: B.ink,
+          systemNavigationBarIconBrightness: B.dark ? Brightness.light : Brightness.dark,
+        ));
+        return MaterialApp(
+          key: ValueKey('$m${B.dark}'),
+          title: 'बोलो',
+          debugShowCheckedModeBanner: false,
+          theme: boloTheme(),
+          home: HomeShell(),
+        );
+      },
     );
   }
 }
@@ -38,14 +47,14 @@ class BoloApp extends StatelessWidget {
 @pragma('vm:entry-point')
 void overlayMain() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const PattiApp());
+  runApp(PattiApp());
 }
 
 /// लॉक स्क्रीन QR (LockQrActivity इसे चलाती है)
 @pragma('vm:entry-point')
 void lockMain() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const LockQrApp());
+  runApp(LockQrApp());
 }
 
 /// लॉक स्क्रीन वाली सूचना ताज़ा रखें (दुकान का नाम बदले तो भी)

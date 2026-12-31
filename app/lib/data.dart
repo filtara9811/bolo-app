@@ -123,7 +123,7 @@ class Store {
       final r = await http.get(
         Uri.parse('$kSupaUrl/rest/v1/bolo_apps?select=id&is_active=eq.true'),
         headers: {'apikey': kSupaAnon, 'Authorization': 'Bearer $kSupaAnon'},
-      ).timeout(const Duration(seconds: 6));
+      ).timeout(Duration(seconds: 6));
       if (r.statusCode != 200) return;
       final L = (jsonDecode(r.body) as List).map((e) => '${e['id']}').toSet();
       if (L.isEmpty) return;

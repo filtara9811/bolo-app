@@ -2,39 +2,84 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'wallet.dart';
 
-/// एक लेन-देन: u = उधार दिया (ग्राहक पर बाकी बढ़ा) · m = पैसा मिला
+/// एक लेन-देन: u = उधार दिया (ग्राहक) / माल लिया (सप्लायर) · m = पैसा मिला / पैसा दिया
 class KEntry {
-  final int t;
-  final String k; // 'u' | 'm'
-  final double a;
-  final String note;
-  final bool auto; // UPI सूचना से अपने आप
-  KEntry(this.t, this.k, this.a, {this.note = '', this.auto = false});
-  Map<String, dynamic> toJson() => {'t': t, 'k': k, 'a': a, 'n': note, 'au': auto};
-  static KEntry from(Map m) =>
-      KEntry((m['t'] as num).toInt(), '${m['k']}', (m['a'] as num).toDouble(), note: '${m['n'] ?? ''}', auto: m['au'] == true);
+  final String id;
+  int t; // कब जोड़ा
+  int bd; // बिल की तारीख़
+  String k; // 'u' | 'm'
+  double a;
+  String note;
+  bool auto; // UPI सूचना से अपने आप
+  List<String> photos;
+  bool del;
+  int delAt;
+  List<Map<String, dynamic>> hist; // पहले क्या था — हर बदलाव का रिकॉर्ड
+  KEntry(this.t, this.k, this.a,
+      {String? id, int? bd, this.note = '', this.auto = false, List<String>? photos, this.del = false, this.delAt = 0, List<Map<String, dynamic>>? hist})
+      : id = id ?? '${t}_${DateTime.now().microsecondsSinceEpoch % 100000}',
+        bd = bd ?? t,
+        photos = photos ?? [],
+        hist = hist ?? [];
+  Map<String, dynamic> toJson() =>
+      {'id': id, 't': t, 'bd': bd, 'k': k, 'a': a, 'n': note, 'au': auto, 'ph': photos, 'del': del, 'da': delAt, 'h': hist};
+  static KEntry from(Map m) => KEntry(
+        (m['t'] as num).toInt(),
+        '${m['k']}',
+        (m['a'] as num).toDouble(),
+        id: m['id'] == null ? null : '${m['id']}',
+        bd: (m['bd'] as num?)?.toInt(),
+        note: '${m['n'] ?? ''}',
+        auto: m['au'] == true,
+        photos: [for (final p in (m['ph'] as List? ?? [])) '$p'],
+        del: m['del'] == true,
+        delAt: (m['da'] as num?)?.toInt() ?? 0,
+        hist: [for (final h in (m['h'] as List? ?? [])) Map<String, dynamic>.from(h as Map)],
+      );
   DateTime get time => DateTime.fromMillisecondsSinceEpoch(t);
+  DateTime get billTime => DateTime.fromMillisecondsSinceEpoch(bd);
+
+  /// बदलने से पहले पुरानी हालत सहेजें
+  void snapshot(String what) {
+    hist.add({'at': DateTime.now().millisecondsSinceEpoch, 'w': what, 'a': a, 'k': k, 'n': note, 'bd': bd, 'ph': photos.length});
+  }
 }
 
 class KCustomer {
   final String id;
-  String name, phone;
+  String name, phone, cat; // cat: 'c' ग्राहक · 's' सप्लायर · या अपनी श्रेणी
   List<String> alias; // UPI में आने वाला नाम (जैसे RAMESH KUMAR) — अपने आप पहचान के लिए
   int promise; // वादे की तारीख़ (0 = नहीं)
   int remind; // आख़िरी बार याद दिलाया
   List<KEntry> entries;
-  KCustomer(this.id, this.name, this.phone, {List<String>? alias, this.promise = 0, this.remind = 0, List<KEntry>? entries})
+  KCustomer(this.id, this.name, this.phone, {this.cat = 'c', List<String>? alias, this.promise = 0, this.remind = 0, List<KEntry>? entries})
       : alias = alias ?? [],
         entries = entries ?? [];
 
+  bool get supplier => cat == 's';
+  List<KEntry> get live => entries.where((e) => !e.del).toList();
+
+  /// u − m (हटाई एंट्री छोड़कर)
+  double get raw => live.fold(0.0, (s, e) => s + (e.k == 'u' ? e.a : -e.a));
+
   /// + = आपको लेने हैं · − = आपको देने हैं
-  double get bal => entries.fold(0.0, (s, e) => s + (e.k == 'u' ? e.a : -e.a));
-  int get last => entries.isEmpty ? 0 : entries.map((e) => e.t).reduce((a, b) => a > b ? a : b);
+  double get bal => supplier ? -raw : raw;
+  int get last => entries.isEmpty ? 0 : entries.map((e) => e.del ? e.delAt : e.t).reduce((a, b) => a > b ? a : b);
+  KEntry? get lastEntry {
+    final l = [...entries]..sort((a, b) => b.t.compareTo(a.t));
+    return l.isEmpty ? null : l.first;
+  }
+
+  String get uLabel => supplier ? 'माल लिया' : 'उधार दिया';
+  String get mLabel => supplier ? 'पैसा दिया' : 'पैसा मिला';
+  String get uShort => supplier ? 'माल' : 'उधार';
+  String get mShort => supplier ? 'दिए' : 'मिले';
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'n': name,
         'p': phone,
+        'c': cat,
         'al': alias,
         'pr': promise,
         'rm': remind,
@@ -44,6 +89,7 @@ class KCustomer {
         '${m['id']}',
         '${m['n'] ?? ''}',
         '${m['p'] ?? ''}',
+        cat: '${m['c'] ?? 'c'}',
         alias: [for (final a in (m['al'] as List? ?? [])) '$a'],
         promise: (m['pr'] as num?)?.toInt() ?? 0,
         remind: (m['rm'] as num?)?.toInt() ?? 0,
@@ -60,6 +106,7 @@ class KPending {
 
 class Khata {
   List<KCustomer> list = [];
+  List<(String, String)> cats = [('c', 'ग्राहक'), ('s', 'सप्लायर')];
   int seen = 0; // इस समय तक के भुगतान देख लिए
   Set<String> done = {}; // जोड़े/छोड़े गए भुगतान
   List<KPending> pending = [];
@@ -74,7 +121,7 @@ class Khata {
     final f = _norm(from);
     if (f.length < 3) return null;
     KCustomer? hit;
-    for (final c in list) {
+    for (final c in list.where((c) => !c.supplier)) {
       final names = [c.name, ...c.alias].map(_norm).where((e) => e.length >= 3);
       for (final n in names) {
         if (f == n || f.startsWith('$n ') || n.startsWith('$f ') || (n.split(' ').first.length >= 4 && f.split(' ').first == n.split(' ').first)) {
@@ -93,6 +140,13 @@ class Khata {
     try {
       k.list = [for (final m in (jsonDecode(p.getString('khata') ?? '[]') as List)) KCustomer.from(m as Map)];
     } catch (_) {}
+    try {
+      final c = jsonDecode(p.getString('khataCats') ?? '[]') as List;
+      for (final m in c) {
+        final id = '${m['id']}';
+        if (!k.cats.any((e) => e.$1 == id)) k.cats.add((id, '${m['n']}'));
+      }
+    } catch (_) {}
     k.seen = p.getInt('khataSeen') ?? DateTime.now().millisecondsSinceEpoch;
     if (p.getInt('khataSeen') == null) await p.setInt('khataSeen', k.seen);
     k.done = (p.getStringList('khataDone') ?? []).toSet();
@@ -103,6 +157,7 @@ class Khata {
   Future<void> save() async {
     final p = await SharedPreferences.getInstance();
     await p.setString('khata', jsonEncode(list.map((c) => c.toJson()).toList()));
+    await p.setString('khataCats', jsonEncode([for (final c in cats.skip(2)) {'id': c.$1, 'n': c.$2}]));
     await p.setInt('khataSeen', seen);
     final d = done.toList();
     await p.setStringList('khataDone', d.length > 300 ? d.sublist(d.length - 300) : d);
@@ -117,12 +172,12 @@ class Khata {
       if (tx.t.millisecondsSinceEpoch < seen - 7 * 86400000) continue; // पिछले 7 दिन तक
       if (done.contains(pk.key)) continue;
       final c = tx.from.isEmpty ? null : matchPayer(tx.from);
-      if (c != null && c.bal > 0 && tx.t.millisecondsSinceEpoch >= seen) {
+      if (c != null && !c.supplier && c.bal > 0 && tx.t.millisecondsSinceEpoch >= seen) {
         c.entries.add(KEntry(tx.t.millisecondsSinceEpoch, 'm', tx.amt, note: '${tx.app} से', auto: true));
         done.add(pk.key);
         autoMsgs.add('${c.name} ने ${rs(tx.amt)} चुका दिए');
         changed = true;
-      } else if (list.any((c) => c.bal > 0)) {
+      } else if (list.any((c) => !c.supplier && c.bal > 0)) {
         pending.add(pk);
       }
     }

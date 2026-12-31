@@ -15,7 +15,7 @@ Future<String?> qrFromGallery() async {
   final c = MobileScannerController(autoStart: false);
   try {
     final cap = await c.analyzeImage(x.path);
-    for (final b in cap?.barcodes ?? const <Barcode>[]) {
+    for (final b in cap?.barcodes ?? <Barcode>[]) {
       if (b.rawValue != null) return b.rawValue;
     }
     return '';
@@ -93,7 +93,7 @@ class _UpiEditPageState extends State<UpiEditPage> with WidgetsBindingObserver {
   }
 
   Future<void> _scan() async {
-    final raw = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScanPage()));
+    final raw = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ScanPage()));
     if (mounted) _apply(raw);
   }
 
@@ -112,7 +112,7 @@ class _UpiEditPageState extends State<UpiEditPage> with WidgetsBindingObserver {
     final link = Wallet().upiLink(_acc, 0);
     try {
       askAfterCheck = true;
-      await AndroidIntent(action: 'android.intent.action.VIEW', data: link, flags: const [Flag.FLAG_ACTIVITY_NEW_TASK]).launch();
+      await AndroidIntent(action: 'android.intent.action.VIEW', data: link, flags: [Flag.FLAG_ACTIVITY_NEW_TASK]).launch();
     } catch (_) {
       askAfterCheck = false;
       _snack('फ़ोन में कोई UPI ऐप नहीं मिला');
@@ -124,14 +124,14 @@ class _UpiEditPageState extends State<UpiEditPage> with WidgetsBindingObserver {
       context: context,
       builder: (c) => AlertDialog(
         backgroundColor: B.panel,
-        title: const Text('UPI ऐप में नाम सही दिखा?', style: TextStyle(color: B.gold2)),
-        content: const Text('अगर वहाँ आपका या आपकी दुकान का नाम दिखा, तो पैसा सही जगह जाएगा।', style: TextStyle(color: B.dim)),
+        title: Text('UPI ऐप में नाम सही दिखा?', style: TextStyle(color: B.gold2)),
+        content: Text('अगर वहाँ आपका या आपकी दुकान का नाम दिखा, तो पैसा सही जगह जाएगा।', style: TextStyle(color: B.dim)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('नहीं')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('नहीं')),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
             style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold),
-            child: const Text('हाँ, नाम सही है'),
+            child: Text('हाँ, नाम सही है'),
           ),
         ],
       ),
@@ -156,60 +156,60 @@ class _UpiEditPageState extends State<UpiEditPage> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: B.ink,
-        title: Text(widget.initial == null ? 'नई UPI ID' : 'UPI ID बदलें', style: const TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
+        title: Text(widget.initial == null ? 'नई UPI ID' : 'UPI ID बदलें', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 30), children: [
+      body: ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, 30), children: [
         Row(children: [
           Expanded(child: _big(Icons.photo_camera_outlined, 'कैमरे से QR स्कैन', _scan)),
-          const SizedBox(width: 10),
+          SizedBox(width: 10),
           Expanded(child: _big(Icons.image_outlined, 'गैलरी से QR फ़ोटो', _gallery)),
         ]),
-        const SizedBox(height: 18),
+        SizedBox(height: 18),
         TextField(
           controller: upiC,
           keyboardType: TextInputType.emailAddress,
-          style: const TextStyle(color: B.txt, fontSize: 16),
+          style: TextStyle(color: B.txt, fontSize: 16),
           onChanged: (_) => setState(() => ok = false),
           decoration: InputDecoration(
             labelText: 'UPI ID',
             hintText: 'जैसे 98xxxxxx@ybl',
             helperText: _good ? '${a.mark.name}${ok ? ' · ✓ नाम जाँचा' : ''}' : null,
-            prefixIcon: Padding(padding: const EdgeInsets.all(9), child: UpiBadge(a, size: 28)),
+            prefixIcon: Padding(padding: EdgeInsets.all(9), child: UpiBadge(a, size: 28)),
             suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(tooltip: 'कैमरे से', icon: const Icon(Icons.qr_code_scanner_rounded, color: B.gold), onPressed: _scan),
-              IconButton(tooltip: 'गैलरी से', icon: const Icon(Icons.image_outlined, color: B.gold), onPressed: _gallery),
+              IconButton(tooltip: 'कैमरे से', icon: Icon(Icons.qr_code_scanner_rounded, color: B.gold), onPressed: _scan),
+              IconButton(tooltip: 'गैलरी से', icon: Icon(Icons.image_outlined, color: B.gold), onPressed: _gallery),
             ]),
           ),
         ),
         if (qrName.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Text('QR में लिखा नाम: $qrName', style: const TextStyle(color: B.dim, fontSize: 13)),
+          SizedBox(height: 10),
+          Text('QR में लिखा नाम: $qrName', style: TextStyle(color: B.dim, fontSize: 13)),
         ],
-        const SizedBox(height: 14),
+        SizedBox(height: 14),
         TextField(
           controller: nameC,
-          style: const TextStyle(color: B.txt, fontSize: 16),
+          style: TextStyle(color: B.txt, fontSize: 16),
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'दुकान का नाम (QR पर दिखेगा)', hintText: 'जैसे Filtara Fashion'),
+          decoration: InputDecoration(labelText: 'दुकान का नाम (QR पर दिखेगा)', hintText: 'जैसे Filtara Fashion'),
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: 14),
         OutlinedButton.icon(
           onPressed: _good ? _check : null,
           style: OutlinedButton.styleFrom(
             foregroundColor: B.gold,
-            side: const BorderSide(color: B.goldDeep),
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            side: BorderSide(color: B.goldDeep),
+            padding: EdgeInsets.symmetric(vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           ),
           icon: Icon(ok ? Icons.verified_outlined : Icons.shield_outlined),
-          label: Text(ok ? 'नाम जाँच लिया ✓ (दोबारा जाँचें)' : 'जाँचें — पैसा किसके नाम जाएगा', style: const TextStyle(fontWeight: FontWeight.w600)),
+          label: Text(ok ? 'नाम जाँच लिया ✓ (दोबारा जाँचें)' : 'जाँचें — पैसा किसके नाम जाएगा', style: TextStyle(fontWeight: FontWeight.w600)),
         ),
-        const SizedBox(height: 6),
-        const Text('आपका UPI ऐप खुलेगा और बैंक में दर्ज असली नाम दिखाएगा। नाम देखकर वापस आ जाएँ, कोई पैसा नहीं कटेगा।',
+        SizedBox(height: 6),
+        Text('आपका UPI ऐप खुलेगा और बैंक में दर्ज असली नाम दिखाएगा। नाम देखकर वापस आ जाएँ, कोई पैसा नहीं कटेगा।',
             style: TextStyle(color: B.dim, fontSize: 12.5, height: 1.4)),
-        const SizedBox(height: 20),
-        const Text('QR के बीच का निशान', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700, fontSize: 15)),
-        const SizedBox(height: 10),
+        SizedBox(height: 20),
+        Text('QR के बीच का निशान', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700, fontSize: 15)),
+        SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
           _mkChip('', 'अपने आप'),
           _mkChip('pe', 'PhonePe'),
@@ -219,7 +219,7 @@ class _UpiEditPageState extends State<UpiEditPage> with WidgetsBindingObserver {
           _mkChip('bank', 'बैंक'),
           ChoiceChip(
             avatar: Icon(Icons.add_photo_alternate_outlined, size: 18, color: mk == 'img' ? B.onGold : B.gold),
-            label: const Text('अपनी फ़ोटो / लोगो'),
+            label: Text('अपनी फ़ोटो / लोगो'),
             selected: mk == 'img',
             showCheckmark: false,
             selectedColor: B.gold,
@@ -228,11 +228,11 @@ class _UpiEditPageState extends State<UpiEditPage> with WidgetsBindingObserver {
             onSelected: (_) => _pickLogo(),
           ),
         ]),
-        const SizedBox(height: 18),
+        SizedBox(height: 18),
         if (_good)
           Center(
             child: Container(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.all(12),
               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
               child: BadgeQr(
                 data: Wallet().upiLink(a, 0),
@@ -243,7 +243,7 @@ class _UpiEditPageState extends State<UpiEditPage> with WidgetsBindingObserver {
               ),
             ),
           ),
-        const SizedBox(height: 20),
+        SizedBox(height: 20),
         GoldButton(ok ? '✓ नाम सही है — सेव करें' : 'सेव करें', onTap: () {
           if (!_good) {
             _snack('UPI ID सही नहीं लग रही (उसमें @ होना चाहिए)');
@@ -259,12 +259,12 @@ class _UpiEditPageState extends State<UpiEditPage> with WidgetsBindingObserver {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(16), border: Border.all(color: B.line)),
           child: Column(children: [
             Icon(i, color: B.gold, size: 28),
-            const SizedBox(height: 6),
-            Text(t, textAlign: TextAlign.center, style: const TextStyle(color: B.txt, fontSize: 13)),
+            SizedBox(height: 6),
+            Text(t, textAlign: TextAlign.center, style: TextStyle(color: B.txt, fontSize: 13)),
           ]),
         ),
       );
@@ -293,7 +293,7 @@ class ScanPage extends StatefulWidget {
 }
 
 class _ScanPageState extends State<ScanPage> {
-  final c = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+  final c = MobileScannerController(formats: [BarcodeFormat.qrCode]);
   bool done = false;
   bool torch = false;
 
@@ -313,7 +313,7 @@ class _ScanPageState extends State<ScanPage> {
     final raw = await qrFromGallery();
     if (!mounted || raw == null) return;
     if (raw.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('इस फ़ोटो में QR नहीं मिला')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('इस फ़ोटो में QR नहीं मिला')));
       return;
     }
     _found(raw);
@@ -326,7 +326,7 @@ class _ScanPageState extends State<ScanPage> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: const Text('QR स्कैन करें'),
+        title: Text('QR स्कैन करें'),
       ),
       body: Stack(children: [
         MobileScanner(
@@ -341,21 +341,21 @@ class _ScanPageState extends State<ScanPage> {
           },
           errorBuilder: (_, e, __) => Center(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(24),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.no_photography_outlined, color: B.gold2, size: 40),
-                const SizedBox(height: 10),
+                Icon(Icons.no_photography_outlined, color: B.gold2, size: 40),
+                SizedBox(height: 10),
                 Text(
                   e.errorCode == MobileScannerErrorCode.permissionDenied
                       ? 'कैमरे की अनुमति नहीं मिली। नीचे "अनुमति दें" दबाकर बोलो को कैमरा चालू करें।'
                       : 'कैमरा नहीं खुला। "दोबारा कोशिश" दबाएँ, या गैलरी से QR फ़ोटो चुनें।',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, height: 1.4),
+                  style: TextStyle(color: Colors.white, height: 1.4),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: 4),
                 Text('(${e.errorCode.name}${e.errorDetails?.message != null ? ': ${e.errorDetails!.message}' : ''})',
-                    textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 11)),
-                const SizedBox(height: 14),
+                    textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 11)),
+                SizedBox(height: 14),
                 Wrap(spacing: 10, children: [
                   FilledButton(
                     onPressed: () async {
@@ -367,12 +367,12 @@ class _ScanPageState extends State<ScanPage> {
                       } catch (_) {}
                     },
                     style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold),
-                    child: const Text('दोबारा कोशिश'),
+                    child: Text('दोबारा कोशिश'),
                   ),
                   OutlinedButton(
-                    onPressed: () => const AndroidIntent(action: 'android.settings.APPLICATION_DETAILS_SETTINGS', data: 'package:com.filipra.bolo').launch(),
-                    style: OutlinedButton.styleFrom(foregroundColor: B.gold2, side: const BorderSide(color: B.goldDeep)),
-                    child: const Text('अनुमति दें'),
+                    onPressed: () => AndroidIntent(action: 'android.settings.APPLICATION_DETAILS_SETTINGS', data: 'package:com.filipra.bolo').launch(),
+                    style: OutlinedButton.styleFrom(foregroundColor: B.gold2, side: BorderSide(color: B.goldDeep)),
+                    child: Text('अनुमति दें'),
                   ),
                 ]),
               ]),
@@ -387,7 +387,7 @@ class _ScanPageState extends State<ScanPage> {
             decoration: BoxDecoration(border: Border.all(color: B.gold2, width: 3), borderRadius: BorderRadius.circular(24)),
           ),
         ),
-        const Positioned(
+        Positioned(
           left: 0,
           right: 0,
           top: 24,
@@ -419,8 +419,8 @@ class _ScanPageState extends State<ScanPage> {
             decoration: BoxDecoration(color: B.panel2, shape: BoxShape.circle, border: Border.all(color: B.line)),
             child: Icon(i, color: B.gold2),
           ),
-          const SizedBox(height: 6),
-          Text(t, style: const TextStyle(color: Colors.white, fontSize: 12)),
+          SizedBox(height: 6),
+          Text(t, style: TextStyle(color: Colors.white, fontSize: 12)),
         ]),
       );
 }

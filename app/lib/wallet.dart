@@ -30,8 +30,8 @@ Mark markOf(String upi) {
     'pnb': 'PNB', 'barodampay': 'BOB', 'yesbank': 'Yes Bank', 'idfcbank': 'IDFC', 'aubank': 'AU',
   };
   final b = banks[h];
-  if (b != null) return Mark('$b बैंक', '', const Color(0xFF8A4B1C), true);
-  return const Mark('UPI', '₹', Color(0xFF16130E));
+  if (b != null) return Mark('$b बैंक', '', Color(0xFF8A4B1C), true);
+  return Mark('UPI', '₹', Color(0xFF16130E));
 }
 
 /// किस ऐप के भुगतान की सूचना — हिस्ट्री का फ़िल्टर
@@ -49,7 +49,7 @@ class UpiAcc {
       mk: '${m['mk'] ?? ''}', img: '${m['img'] ?? ''}', ok: m['ok'] == true);
   Mark get mark {
     if (kMarks.containsKey(mk)) return kMarks[mk]!;
-    if (mk == 'bank') return const Mark('बैंक', '', Color(0xFF8A4B1C), true);
+    if (mk == 'bank') return Mark('बैंक', '', Color(0xFF8A4B1C), true);
     return markOf(upi);
   }
 
@@ -174,10 +174,10 @@ class Wallet {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final (from, to) = switch (r) {
-      1 => (today.subtract(const Duration(days: 1)), today),
-      2 => (today.subtract(const Duration(days: 6)), today.add(const Duration(days: 1))),
-      3 => (DateTime(now.year, now.month, 1), today.add(const Duration(days: 1))),
-      _ => (today, today.add(const Duration(days: 1))),
+      1 => (today.subtract(Duration(days: 1)), today),
+      2 => (today.subtract(Duration(days: 6)), today.add(Duration(days: 1))),
+      3 => (DateTime(now.year, now.month, 1), today.add(Duration(days: 1))),
+      _ => (today, today.add(Duration(days: 1))),
     };
     return log.where((x) => !x.t.isBefore(from) && x.t.isBefore(to) && (app == null || x.app == app)).toList();
   }
@@ -253,8 +253,8 @@ class BadgeQr extends StatelessWidget {
                   ? Icon(icon ?? Icons.account_balance_outlined, size: bs * 0.58, color: Colors.white)
                   : FittedBox(
                 child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Text(badge, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                  padding: EdgeInsets.all(3),
+                  child: Text(badge, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
                 ),
               ),
             ),
