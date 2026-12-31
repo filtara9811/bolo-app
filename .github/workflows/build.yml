@@ -65,7 +65,7 @@ jobs:
               }
           '''
               s=s.replace('android {','android {\n'+sc,1)
-              s=s.replace('signingConfig = signingConfigs.getByName("debug")','signingConfig = signingConfigs.getByName("fixed")')
+              s=s.replace('signingConfig = signingConfigs.getByName("debug")','signingConfig = signingConfigs.getByName("fixed")\n            isMinifyEnabled = false\n            isShrinkResources = false')
               s=s.replace('android {','android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }',1)
           else:
               sc='''    signingConfigs {
@@ -78,7 +78,7 @@ jobs:
               }
           '''
               s=s.replace('android {','android {\n'+sc,1)
-              s=s.replace('signingConfig signingConfigs.debug','signingConfig signingConfigs.fixed')
+              s=s.replace('signingConfig signingConfigs.debug','signingConfig signingConfigs.fixed\n            minifyEnabled false\n            shrinkResources false')
               s=s.replace('android {','android {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }',1)
           assert 'getByName("fixed")' in s or 'signingConfigs.fixed' in s, 'signing patch fail'
           open(g,'w').write(s)
@@ -117,6 +117,15 @@ jobs:
                   <package android:name="com.whatsapp"/>
                   <package android:name="com.whatsapp.w4b"/>
                   <package android:name="com.google.android.youtube"/>
+                  <package android:name="com.phonepe.app"/>
+                  <package android:name="com.google.android.apps.nbu.paisa.user"/>
+                  <package android:name="net.one97.paytm"/>
+                  <package android:name="in.org.npci.upiapp"/>
+                  <package android:name="in.amazon.mShop.android.shopping"/>
+                  <package android:name="com.dreamplug.androidapp"/>
+                  <package android:name="money.super.payments"/>
+                  <package android:name="com.mobikwik_new"/>
+                  <package android:name="com.naviapp"/>
               </queries>
           '''
           if '<queries>' in s:

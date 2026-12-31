@@ -22,7 +22,7 @@ class PattiApp extends StatelessWidget {
 
 enum _M { small, open, rani }
 
-enum _V { qr, pad, upis, menu, history }
+enum _V { qr, pad, upis, menu, history, pay }
 
 const _ink = Color(0xFF1D1609);
 const _soft = Color(0xFFEFE6D2);
@@ -252,13 +252,14 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
             Expanded(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
-                child: KeyedSubtree(key: ValueKey(view == _V.upis || view == _V.menu ? _V.qr : view), child: content),
+                child: KeyedSubtree(key: ValueKey(view == _V.upis || view == _V.menu || view == _V.pay ? _V.qr : view), child: content),
               ),
             ),
           ]),
         ),
         if (view == _V.menu) _menu(),
         if (view == _V.upis) _upiSheet(),
+        if (view == _V.pay) _paySheet(),
       ]),
     );
   }
@@ -430,48 +431,174 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         const SizedBox(height: 4),
       ]);
 
-  // ───── नीचे सुनहरी कमाई पट्टी ─────
+  // ───── नीचे सादी कमाई पट्टी + Receive / Pay ─────
   Widget _earn() {
     final today = w.range(0);
     final sum = today.fold<double>(0, (a, b) => a + b.amt);
-    return GestureDetector(
-      onTap: () => setState(() {
-        view = _V.history;
-        day = null;
-      }),
-      child: Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(15),
-          gradient: const LinearGradient(colors: [_dark, Color(0xFF2A2214), Color(0xFF3A2C12)]),
-          border: Border.all(color: B.gold.withValues(alpha: 0.45)),
-          boxShadow: const [BoxShadow(color: Color(0x40281E0A), blurRadius: 12, offset: Offset(0, 5))],
+    return Column(children: [
+      GestureDetector(
+        onTap: () => setState(() {
+          view = _V.history;
+          day = null;
+        }),
+        child: Container(
+          margin: const EdgeInsets.only(top: 7),
+          padding: const EdgeInsets.fromLTRB(9, 6, 6, 6),
+          decoration: BoxDecoration(color: const Color(0xFFF6EFDF), borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
+          child: Row(children: [
+            const Icon(Icons.account_balance_wallet_outlined, size: 17, color: Color(0xFF8A6A22)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(rs(sum), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: _ink, height: 1.1)),
+                Text(w.listenOn ? 'आज · ${today.length} भुगतान' : 'पैसा मिलने की आवाज़ चालू करें',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9.5, color: _muted)),
+              ]),
+            ),
+            const Text('History', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF8A6A22))),
+            const Icon(Icons.chevron_right_rounded, size: 15, color: Color(0xFF8A6A22)),
+          ]),
         ),
-        child: Row(children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [B.gold2, B.goldDeep])),
-            child: const Icon(Icons.account_balance_wallet_outlined, size: 15, color: _dark),
+      ),
+      const SizedBox(height: 6),
+      Row(children: [
+        Expanded(
+          child: GestureDetector(
+            onTap: () {
+              setState(() {
+                view = _V.qr;
+                page = 0;
+              });
+              if (pager.hasClients) pager.animateToPage(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+            },
+            child: Container(
+              height: 36,
+              decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(11)),
+              child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.south_rounded, size: 16, color: B.gold2),
+                SizedBox(width: 5),
+                Text('Receive', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: B.gold2)),
+              ]),
+            ),
           ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(rs(sum), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: B.gold2, height: 1.1)),
-              Text(w.listenOn ? 'आज · ${today.length} भुगतान' : 'पैसा मिलने की आवाज़ चालू करें',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9.5, color: Color(0xFFC9B88F))),
-            ]),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: GestureDetector(
+            onTap: _openPay,
+            child: Container(
+              height: 36,
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(11), border: Border.all(color: _dark, width: 1.3)),
+              child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.north_rounded, size: 16, color: _dark),
+                SizedBox(width: 5),
+                Text('Pay', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _dark)),
+              ]),
+            ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-            decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(10)),
-            child: const Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('History', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _dark)),
-              Icon(Icons.chevron_right_rounded, size: 14, color: _dark),
-            ]),
+        ),
+      ]),
+    ]);
+  }
+
+  // ───── Pay: फ़ोन में जो UPI ऐप हैं, उनमें से चुनें ─────
+  static const _payApps = [
+    ('com.phonepe.app', 'PhonePe', 'पे', Color(0xFF6B3FA0)),
+    ('com.google.android.apps.nbu.paisa.user', 'Google Pay', 'जी', Color(0xFF2F8A4F)),
+    ('net.one97.paytm', 'Paytm', 'पी', Color(0xFF1F6FBF)),
+    ('in.org.npci.upiapp', 'BHIM', 'भी', Color(0xFFE0752D)),
+    ('in.amazon.mShop.android.shopping', 'Amazon Pay', 'अ', Color(0xFF232F3E)),
+    ('com.dreamplug.androidapp', 'CRED', 'C', Color(0xFF111111)),
+    ('money.super.payments', 'super.money', 'S', Color(0xFF3B5BDB)),
+    ('com.mobikwik_new', 'MobiKwik', 'M', Color(0xFF1565C0)),
+    ('com.naviapp', 'Navi', 'N', Color(0xFF1B8F6A)),
+  ];
+  List<int>? _installed;
+
+  Future<void> _openPay() async {
+    setState(() => view = _V.pay);
+    if (_installed != null) return;
+    final l = <int>[];
+    for (int i = 0; i < _payApps.length; i++) {
+      try {
+        final ok = await AndroidIntent(
+          action: 'android.intent.action.MAIN',
+          category: 'android.intent.category.LAUNCHER',
+          package: _payApps[i].$1,
+        ).canResolveActivity();
+        if (ok == true) l.add(i);
+      } catch (_) {}
+    }
+    if (mounted) setState(() => _installed = l);
+  }
+
+  Widget _paySheet() {
+    final list = _installed;
+    return Positioned.fill(
+      child: GestureDetector(
+        onTap: () => setState(() => view = _V.qr),
+        child: Container(
+          color: const Color(0x73140E04),
+          alignment: Alignment.bottomCenter,
+          child: GestureDetector(
+            onTap: () {},
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              decoration: const BoxDecoration(color: B.cream, borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(2)))),
+                const SizedBox(height: 10),
+                const Text('किससे पैसे भेजें?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
+                const Text('जो ऐप चुनेंगे वो खुल जाएगा — फिर किसी को भी भेजें', style: TextStyle(fontSize: 10, color: _muted)),
+                const SizedBox(height: 10),
+                if (list == null)
+                  const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+                else if (list.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 18),
+                    child: Center(child: Text('इस फ़ोन में कोई UPI ऐप नहीं मिला', style: TextStyle(fontSize: 12, color: _muted))),
+                  )
+                else
+                  GridView.count(
+                    crossAxisCount: 3,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 7,
+                    crossAxisSpacing: 7,
+                    childAspectRatio: 1.05,
+                    children: [
+                      for (final i in list)
+                        GestureDetector(
+                          onTap: () => _launchPkg(_payApps[i].$1, _payApps[i].$2),
+                          child: Container(
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(13), border: Border.all(color: _edge)),
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              Container(
+                                width: 30,
+                                height: 30,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(color: _payApps[i].$4, borderRadius: BorderRadius.circular(9)),
+                                child: Text(_payApps[i].$3, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                              ),
+                              const SizedBox(height: 4),
+                              FittedBox(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                                  child: Text(_payApps[i].$2, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _ink)),
+                                ),
+                              ),
+                            ]),
+                          ),
+                        ),
+                    ],
+                  ),
+                const SizedBox(height: 8),
+                const Center(child: Text('बोलो पैसे नहीं छूता — भुगतान आपके UPI ऐप में ही होगा', style: TextStyle(fontSize: 9.5, color: _muted))),
+              ]),
+            ),
           ),
-        ]),
+        ),
       ),
     );
   }
