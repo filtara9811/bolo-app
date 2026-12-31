@@ -4,11 +4,10 @@ import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'data.dart';
 import 'patti_ctl.dart';
 import 'theme.dart';
+import 'wallet.dart';
 
 /// हर ऐप के ऊपर तैरने वाली पट्टी (अलग इंजन में चलती है)
 class PattiApp extends StatelessWidget {
@@ -23,12 +22,16 @@ class PattiApp extends StatelessWidget {
 
 enum _M { small, open, rani }
 
+enum _V { qr, pad, upis, menu, history }
+
 const _ink = Color(0xFF1D1609);
 const _soft = Color(0xFFEFE6D2);
 const _brown = Color(0xFF5A4D33);
 const _muted = Color(0xFF8A7B5C);
 const _dark = Color(0xFF16130E);
 const _edge = Color(0xFFEADFC6);
+const _green = Color(0xFF2F7D4F);
+const _red = Color(0xFFC0392B);
 
 class _Patti extends StatefulWidget {
   const _Patti();
@@ -38,15 +41,16 @@ class _Patti extends StatefulWidget {
 
 class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   _M mode = _M.small;
-  int tab = 0; // 0 = QR, 1 = ऐप
-  String? appOpen; // पॉपअप के अंदर खुला ऐप
-  bool keypad = false; // रकम बदलने का पैड
+  _V view = _V.qr;
+  Wallet w = Wallet();
   String buf = '';
-  String upi = '', shop = '';
-  int amt = 0;
-  List<String> owned = [];
+  int page = 0;
+  int? rowMenu; // किस UPI ID का ⋮ खुला है
+  DateTime? day; // History: चुनी तारीख़ (null = सभी)
   double y = 0;
   String raniMsg = '';
+  Timer? _tick;
+  final pager = PageController();
   late final AnimationController pulse =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat(reverse: true);
 
@@ -58,19 +62,18 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _tick?.cancel();
     pulse.dispose();
+    pager.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    final nw = await Wallet.load();
     final p = await SharedPreferences.getInstance();
-    await p.reload();
     if (!mounted) return;
     setState(() {
-      upi = p.getString('qrUpi') ?? '';
-      shop = p.getString('qrName') ?? '';
-      amt = p.getInt('qrAmt') ?? 0;
-      owned = p.getStringList('owned') ?? kStarter;
+      w = nw;
       y = p.getDouble('ovY') ?? 0;
     });
   }
@@ -81,9 +84,13 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     setState(() {
       mode = m;
       raniMsg = '';
-      keypad = false;
-      if (m == _M.small) appOpen = null;
+      view = _V.qr;
+      rowMenu = null;
+      page = 0;
     });
+    _tick?.cancel();
+    // पॉपअप खुला हो तो नए भुगतान दिखते रहें
+    if (m == _M.open) _tick = Timer.periodic(const Duration(seconds: 4), (_) => _refresh());
     try {
       if (m == _M.small) {
         await FlutterOverlayWindow.resizeOverlay(kSmallW, kSmallH, true);
@@ -93,6 +100,16 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         await FlutterOverlayWindow.moveOverlay(OverlayPosition(0, 0));
       }
     } catch (_) {}
+  }
+
+  /// सिर्फ़ भुगतान की लिस्ट ताज़ा (चुनी UPI / रकम वैसी ही रहे)
+  Future<void> _refresh() async {
+    final nw = await Wallet.load();
+    if (!mounted) return;
+    setState(() {
+      w.log = nw.log;
+      w.listenOn = nw.listenOn;
+    });
   }
 
   /// खींचकर छोड़ने के बाद पट्टी फिर दाएँ किनारे से चिपके
@@ -107,7 +124,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     } catch (_) {}
   }
 
-  /// फ़ोन पर पूरा बोलो ऐप — सिर्फ़ "पूरा ऐप खोलें" / › से
+  /// फ़ोन पर पूरा बोलो ऐप (target = कौन सी स्क्रीन खुले)
   Future<void> _openApp([String? target]) async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -141,17 +158,10 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
 
   Future<void> _setAmt(int v) async {
     setState(() {
-      amt = v;
-      keypad = false;
+      w.amt = v;
+      view = _V.qr;
     });
-    final p = await SharedPreferences.getInstance();
-    await p.setInt('qrAmt', v);
-  }
-
-  String get _upiLink {
-    final q = <String, String>{'pa': upi, 'pn': shop.isEmpty ? 'दुकान' : shop, 'cu': 'INR'};
-    if (amt > 0) q['am'] = amt.toStringAsFixed(2);
-    return Uri(scheme: 'upi', host: 'pay', queryParameters: q).toString();
+    await w.save();
   }
 
   @override
@@ -181,7 +191,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     );
   }
 
-  // ───── छोटी पट्टी (नारंगी पट्टी जितनी) ─────
+  // ───── छोटी पट्टी ─────
   Widget _strip() {
     final now = DateTime.now();
     return Listener(
@@ -201,7 +211,11 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
             const Text('आज', style: TextStyle(fontSize: 8.5, color: Color(0xFFB9D8C6), height: 1.1)),
             Text('${now.day}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white, height: 1.05)),
-            const Text('🔳 QR', style: TextStyle(fontSize: 9, color: B.gold2, height: 1.2)),
+            const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.qr_code_2_rounded, size: 11, color: B.gold2),
+              SizedBox(width: 2),
+              Text('QR', style: TextStyle(fontSize: 9, color: B.gold2, height: 1.2)),
+            ]),
             const SizedBox(height: 3),
             Container(
               width: double.infinity,
@@ -215,99 +229,99 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     );
   }
 
-  // ───── टैप = पॉपअप (पट्टी के बगल में) ─────
+  // ───── पॉपअप ─────
   Widget _popup() {
+    final Widget content = switch (view) {
+      _V.pad => _pad(),
+      _V.history => _history(),
+      _ => _pages(),
+    };
     return Container(
       margin: const EdgeInsets.fromLTRB(6, 6, 4, 6),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: B.cream,
         borderRadius: BorderRadius.circular(22),
         boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 22, offset: Offset(0, 8))],
       ),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      child: Column(children: [
-        Row(children: [
-          const BoloLogo(size: 30),
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(11)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              _seg('🔳 QR', 0),
-              _seg('🧩 ऐप', 1),
-            ]),
-          ),
-          const Spacer(),
-          if (!keypad) _roundBtn('🎙️', () => _size(_M.rani)),
-          const SizedBox(width: 6),
-          _roundBtn('✕', () => keypad ? setState(() => keypad = false) : _size(_M.small)),
-        ]),
-        const SizedBox(height: 8),
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: KeyedSubtree(
-              key: ValueKey('$tab$keypad$appOpen'),
-              child: keypad ? _pad() : (tab == 0 ? _qrTab() : (appOpen == null ? _appsTab() : _miniApp(appOpen!))),
+      child: Stack(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(children: [
+            if (view != _V.history) _header(),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: KeyedSubtree(key: ValueKey(view == _V.upis || view == _V.menu ? _V.qr : view), child: content),
+              ),
             ),
-          ),
+          ]),
         ),
-        if (!keypad) ...[
-          const SizedBox(height: 8),
-          GestureDetector(
-            onTap: () => _openApp(tab == 1 ? appOpen : null),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 11),
-              decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(14)),
-              child: Text(tab == 1 && appOpen != null ? 'पूरा ऐप खोलें ›' : 'बोलो ऐप खोलें ›',
-                  textAlign: TextAlign.center, style: const TextStyle(color: B.gold2, fontWeight: FontWeight.w700, fontSize: 14)),
-            ),
-          ),
-        ],
+        if (view == _V.menu) _menu(),
+        if (view == _V.upis) _upiSheet(),
       ]),
     );
   }
 
-  Widget _seg(String t, int i) => GestureDetector(
-        onTap: () => setState(() {
-          tab = i;
-          keypad = false;
-          appOpen = null;
-        }),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-          decoration: BoxDecoration(color: tab == i ? _dark : Colors.transparent, borderRadius: BorderRadius.circular(9)),
-          child: Text(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: tab == i ? B.gold2 : _brown)),
-        ),
-      );
+  Widget _header() => Row(children: [
+        GestureDetector(onTap: () => _openApp(), child: const BoloLogo(size: 30)),
+        const Spacer(),
+        _roundIcon(Icons.more_vert_rounded, () => setState(() => view = view == _V.menu ? _V.qr : _V.menu),
+            on: view == _V.menu),
+        const SizedBox(width: 6),
+        _roundIcon(Icons.close_rounded, () => view == _V.qr ? _size(_M.small) : setState(() => view = _V.qr)),
+      ]);
 
-  Widget _roundBtn(String t, VoidCallback onTap) => GestureDetector(
+  Widget _roundIcon(IconData i, VoidCallback onTap, {bool on = false}) => GestureDetector(
         onTap: onTap,
         child: Container(
           width: 30,
           height: 30,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(color: _soft, shape: BoxShape.circle),
-          child: Text(t, style: const TextStyle(fontSize: 13, color: _brown)),
+          decoration: BoxDecoration(color: on ? _dark : _soft, shape: BoxShape.circle),
+          child: Icon(i, size: 17, color: on ? B.gold2 : _brown),
         ),
       );
 
-  void _startPad() => setState(() {
-        keypad = true;
-        buf = amt > 0 ? '$amt' : '';
-      });
+  // खिसकाकर अलग-अलग QR: पहला UPI, फिर Wi-Fi / लिंक / फ़ोन
+  Widget _pages() {
+    final c = w.cur;
+    if (c == null) return _setup();
+    final n = 1 + w.extras.length;
+    if (page >= n) page = 0;
+    return Column(children: [
+      Expanded(
+        child: PageView.builder(
+          controller: pager,
+          itemCount: n,
+          onPageChanged: (i) => setState(() => page = i),
+          itemBuilder: (_, i) => i == 0 ? _upiPage(c) : _extraPage(w.extras[i - 1]),
+        ),
+      ),
+      _earn(),
+      if (n > 1) ...[
+        const SizedBox(height: 6),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (int i = 0; i < n; i++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.symmetric(horizontal: 2.5),
+              width: i == page ? 16 : 6,
+              height: 6,
+              decoration: BoxDecoration(color: i == page ? B.gold : const Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(3)),
+            ),
+        ]),
+      ],
+    ]);
+  }
 
-  Widget _qrTab() {
-    if (!upi.contains('@')) {
-      return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Text('🔳', style: TextStyle(fontSize: 42)),
+  Widget _setup() => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        const Icon(Icons.qr_code_2_rounded, size: 54, color: _brown),
         const SizedBox(height: 8),
         const Text('पहले अपनी UPI ID डालें', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: _ink)),
         const SizedBox(height: 12),
         GestureDetector(
-          onTap: () => _openApp('qr'),
+          onTap: () => _openApp('qr:addUpi'),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
             decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(12)),
@@ -315,53 +329,73 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           ),
         ),
       ]);
-    }
+
+  Widget _upiPage(UpiAcc c) {
+    final m = c.mark;
     return Column(children: [
-      Text(shop.isEmpty ? upi : '$shop · $upi',
-          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: _muted)),
-      const SizedBox(height: 2),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        GestureDetector(
-          onTap: _startPad,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: B.gold, width: 2))),
-            child: Text(amt > 0 ? '₹ $amt' : '₹ —', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: _ink, height: 1.15)),
-          ),
+      Text(c.name.isEmpty ? 'मेरी दुकान' : c.name,
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
+      GestureDetector(
+        onTap: () => setState(() {
+          view = _V.pad;
+          buf = w.amt > 0 ? '${w.amt}' : '';
+        }),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: B.gold, width: 2))),
+          child: Text(w.amt > 0 ? '₹ ${w.amt}' : '₹ —',
+              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _ink, height: 1.15)),
         ),
-        const SizedBox(width: 8),
-        _miniBtn('✏️', _soft, _brown, _startPad),
-        const SizedBox(width: 6),
-        _miniBtn('›', _dark, B.gold2, () => _openApp('qr')),
-      ]),
-      if (amt > 0)
-        Container(
-          margin: const EdgeInsets.only(top: 3),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 1),
-          decoration: BoxDecoration(color: const Color(0xFFDFF3E6), borderRadius: BorderRadius.circular(9)),
-          child: const Text('✓ रकम फ़िक्स', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF2F7D4F))),
-        ),
+      ),
       const SizedBox(height: 6),
       Expanded(
         child: Container(
-          padding: const EdgeInsets.all(7),
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: _edge)),
-          child: QrImageView(data: _upiLink, version: QrVersions.auto, backgroundColor: Colors.white),
+          child: Column(children: [
+            Expanded(child: Center(child: BadgeQr(data: w.upiLink(), badge: m.short, color: m.color))),
+            const SizedBox(height: 2),
+            Text(c.upi, style: const TextStyle(fontSize: 10, color: _muted, letterSpacing: 0.2)),
+            const SizedBox(height: 5),
+            GestureDetector(
+              onTap: () => setState(() {
+                view = _V.upis;
+                rowMenu = null;
+              }),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(color: B.cream, borderRadius: BorderRadius.circular(11), border: Border.all(color: _edge)),
+                child: Row(children: [
+                  _badge(m, 22),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(m.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink, height: 1.1)),
+                      Text('${w.upis.length} UPI ID सेव हैं', style: const TextStyle(fontSize: 9.5, color: _muted, height: 1.2)),
+                    ]),
+                  ),
+                  const Text('बदलें', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF8A6A22))),
+                  const Icon(Icons.expand_more_rounded, size: 16, color: Color(0xFF8A6A22)),
+                ]),
+              ),
+            ),
+          ]),
         ),
       ),
       const SizedBox(height: 7),
       FittedBox(
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        child: Row(children: [
           for (final v in [0, 100, 200, 500, 1000])
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: GestureDetector(
                 onTap: () => _setAmt(v),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                  decoration: BoxDecoration(color: amt == v ? _dark : _soft, borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(color: w.amt == v ? _dark : _soft, borderRadius: BorderRadius.circular(10)),
                   child: Text(v == 0 ? 'खुली' : '₹$v',
-                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: amt == v ? B.gold2 : _brown)),
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: w.amt == v ? B.gold2 : _brown)),
                 ),
               ),
             ),
@@ -370,12 +404,432 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     ]);
   }
 
-  Widget _miniBtn(String t, Color bg, Color fg, VoidCallback onTap) => GestureDetector(
+  Widget _extraPage(ExtraQr e) => Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(e.iconData, size: 17, color: _ink),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(e.title.isEmpty ? e.kindName : e.title,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
+          ),
+        ]),
+        Text(e.hint, style: const TextStyle(fontSize: 10.5, color: _muted)),
+        const SizedBox(height: 6),
+        Expanded(
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: _edge)),
+            child: Column(children: [
+              Expanded(child: Center(child: BadgeQr(data: e.data, icon: e.iconData, badge: '', color: _dark))),
+              const SizedBox(height: 3),
+              Text(e.line, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: _muted)),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 4),
+      ]);
+
+  Widget _badge(Mark m, double s) => Container(
+        width: s,
+        height: s,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: m.color, borderRadius: BorderRadius.circular(s * 0.28)),
+        child: m.bank
+            ? Icon(Icons.account_balance_outlined, size: s * 0.58, color: Colors.white)
+            : FittedBox(
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Text(m.short, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                ),
+              ),
+      );
+
+  // ───── नीचे सुनहरी कमाई पट्टी ─────
+  Widget _earn() {
+    final today = w.range(0);
+    final sum = today.fold<double>(0, (a, b) => a + b.amt);
+    return GestureDetector(
+      onTap: () => setState(() {
+        view = _V.history;
+        day = null;
+      }),
+      child: Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(15),
+          gradient: const LinearGradient(colors: [_dark, Color(0xFF2A2214), Color(0xFF3A2C12)]),
+          border: Border.all(color: B.gold.withValues(alpha: 0.45)),
+          boxShadow: const [BoxShadow(color: Color(0x40281E0A), blurRadius: 12, offset: Offset(0, 5))],
+        ),
+        child: Row(children: [
+          Container(
+            width: 28,
+            height: 28,
+            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [B.gold2, B.goldDeep])),
+            child: const Icon(Icons.account_balance_wallet_outlined, size: 15, color: _dark),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(rs(sum), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: B.gold2, height: 1.1)),
+              Text(w.listenOn ? 'आज · ${today.length} भुगतान' : 'पैसा मिलने की आवाज़ चालू करें',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9.5, color: Color(0xFFC9B88F))),
+            ]),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(10)),
+            child: const Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('History', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _dark)),
+              Icon(Icons.chevron_right_rounded, size: 14, color: _dark),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  // ───── History: सारे भुगतान, तारीख़ के हिसाब से ─────
+  Widget _history() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final days = [for (int i = 0; i < 30; i++) today.subtract(Duration(days: i))];
+    bool same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+    final list = day == null ? w.log : w.log.where((x) => same(x.t, day!)).toList();
+    final sum = list.fold<double>(0, (a, b) => a + b.amt);
+
+    final rows = <Widget>[];
+    DateTime? last;
+    for (final x in list) {
+      if (last == null || !same(last, x.t)) {
+        final dayTotal = list.where((y) => same(y.t, x.t)).fold<double>(0, (a, b) => a + b.amt);
+        rows.add(Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 2),
+          child: Row(children: [
+            Text(dayName(x.t), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: _brown)),
+            const Spacer(),
+            Text(rs(dayTotal), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _brown)),
+          ]),
+        ));
+        last = x.t;
+      }
+      rows.add(_txRow(x));
+    }
+
+    return Column(children: [
+      Row(children: [
+        _roundIcon(Icons.arrow_back_rounded, () => setState(() => view = _V.qr)),
+        const SizedBox(width: 8),
+        const Text('History', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _ink)),
+        const Spacer(),
+        _roundIcon(Icons.close_rounded, () => _size(_M.small)),
+      ]),
+      const SizedBox(height: 8),
+      SizedBox(
+        height: 30,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          _dayChip('All', day == null, () => setState(() => day = null), icon: Icons.calendar_month_outlined),
+          for (final d in days) _dayChip(dayName(d), day != null && same(day!, d), () => setState(() => day = d)),
+        ]),
+      ),
+      Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(14)),
+        child: Row(children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(rs(sum), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: B.gold2, height: 1.1)),
+            Text('${list.length} भुगतान · ${day == null ? 'सभी' : dayName(day!)}',
+                style: const TextStyle(fontSize: 10, color: Color(0xFFC9B88F))),
+          ]),
+          const Spacer(),
+          GestureDetector(
+            onTap: () async {
+              await w.setSpeak(!w.speak);
+              setState(() {});
+            },
+            child: Row(children: [
+              Icon(w.speak ? Icons.volume_up_rounded : Icons.volume_off_rounded, size: 16, color: B.gold2),
+              const SizedBox(width: 4),
+              Text(w.speak ? 'आवाज़ चालू' : 'आवाज़ बंद', style: const TextStyle(fontSize: 10.5, color: B.gold2)),
+            ]),
+          ),
+        ]),
+      ),
+      Expanded(
+        child: !w.listenOn && w.log.isEmpty
+            ? _listenSetup()
+            : rows.isEmpty
+                ? const Center(child: Text('इस दिन कोई भुगतान नहीं', style: TextStyle(fontSize: 12.5, color: _muted)))
+                : ListView(padding: EdgeInsets.zero, children: rows),
+      ),
+    ]);
+  }
+
+  Widget _dayChip(String t, bool on, VoidCallback onTap, {IconData? icon}) => GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(9)),
-          child: Text(t, style: TextStyle(fontSize: 13, color: fg, fontWeight: FontWeight.w700)),
+          margin: const EdgeInsets.only(right: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: on ? _dark : _soft, borderRadius: BorderRadius.circular(10)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[Icon(icon, size: 13, color: on ? B.gold2 : _brown), const SizedBox(width: 4)],
+            Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: on ? B.gold2 : _brown)),
+          ]),
+        ),
+      );
+
+  Widget _txRow(PayTx x) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
+        child: Row(children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: _soft, shape: BoxShape.circle),
+            child: x.from.isEmpty
+                ? const Icon(Icons.person_outline_rounded, size: 16, color: _brown)
+                : Text(x.from.characters.first.toUpperCase(),
+                    style: const TextStyle(fontWeight: FontWeight.w800, color: _brown, fontSize: 13)),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(x.from.isEmpty ? 'नाम नहीं आया' : x.from,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _ink)),
+              Text('${x.app} · ${hhmm(x.t)}', style: const TextStyle(fontSize: 10, color: _muted)),
+            ]),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('+${rs(x.amt)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _green)),
+            const Row(children: [
+              Icon(Icons.check_rounded, size: 11, color: _muted),
+              Text(' मिला', style: TextStyle(fontSize: 9.5, color: _muted)),
+            ]),
+          ]),
+        ]),
+      );
+
+  Widget _listenSetup() => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        const Icon(Icons.notifications_active_outlined, size: 40, color: _brown),
+        const SizedBox(height: 8),
+        const Text('पैसा आते ही बोलकर बताएगा और यहाँ लिस्ट बनेगी',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: _ink)),
+        const SizedBox(height: 4),
+        const Text('इसके लिए एक बार अनुमति देनी है', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: _muted)),
+        const SizedBox(height: 12),
+        GestureDetector(
+          onTap: () => _openApp('pay:setup'),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+            decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(12)),
+            child: const Text('चालू करें ›', style: TextStyle(fontWeight: FontWeight.w700, color: B.onGold)),
+          ),
+        ),
+      ]);
+
+  // ───── ⋮ मेनू ─────
+  Widget _menu() {
+    Widget item(IconData i, String t, VoidCallback onTap, {Color c = _ink}) => InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(children: [
+              Icon(i, size: 18, color: c == _ink ? _brown : c),
+              const SizedBox(width: 10),
+              Expanded(child: Text(t, style: TextStyle(fontSize: 12.5, color: c))),
+            ]),
+          ),
+        );
+    return Positioned.fill(
+      child: GestureDetector(
+        onTap: () => setState(() => view = _V.qr),
+        child: Container(
+          color: Colors.black.withValues(alpha: 0.08),
+          alignment: Alignment.topRight,
+          padding: const EdgeInsets.fromLTRB(40, 46, 12, 0),
+          child: GestureDetector(
+            onTap: () {},
+            child: Container(
+              width: 210,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 8))],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  item(Icons.share_outlined, 'WhatsApp पर भेजें / सेव करें', () => _openApp('qr:share')),
+                  item(Icons.add_card_outlined, 'नई UPI ID जोड़ें', () => _openApp('qr:addUpi')),
+                  item(Icons.wifi_rounded, 'Wi-Fi / लिंक / फ़ोन QR', () => _openApp('qr:extra')),
+                  item(Icons.receipt_long_outlined, 'History', () => setState(() {
+                        view = _V.history;
+                        day = null;
+                      })),
+                  item(w.speak ? Icons.volume_up_outlined : Icons.volume_off_outlined, w.speak ? 'आवाज़ बंद करें' : 'आवाज़ चालू करें',
+                      () async {
+                    await w.setSpeak(!w.speak);
+                    setState(() => view = _V.qr);
+                  }),
+                  item(Icons.open_in_new_rounded, 'पूरा बोलो ऐप', () => _openApp()),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ───── कई UPI ID में से चुनें ─────
+  Widget _upiSheet() {
+    return Positioned.fill(
+      child: GestureDetector(
+        onTap: () => setState(() => view = _V.qr),
+        child: Container(
+          color: const Color(0x73140E04),
+          alignment: Alignment.bottomCenter,
+          child: GestureDetector(
+            onTap: () => setState(() => rowMenu = null),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              decoration: const BoxDecoration(
+                color: B.cream,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 24, offset: Offset(0, -6))],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Center(
+                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(2))),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text('किस UPI ID पर पैसा लें?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
+                  const SizedBox(height: 4),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 300),
+                    child: SingleChildScrollView(
+                      child: Column(children: [for (int i = 0; i < w.upis.length; i++) _upiRow(i)]),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: () => _openApp('qr:addUpi'),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: B.gold, width: 1.3)),
+                      child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(Icons.add_rounded, size: 17, color: Color(0xFF8A6A22)),
+                        SizedBox(width: 4),
+                        Text('नई UPI ID जोड़ें', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF8A6A22))),
+                      ]),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _upiRow(int i) {
+    final u = w.upis[i];
+    final m = u.mark;
+    final open = rowMenu == i;
+    return Column(children: [
+      InkWell(
+        onTap: () async {
+          setState(() {
+            w.sel = i;
+            view = _V.qr;
+            page = 0;
+          });
+          await w.save();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
+          child: Row(children: [
+            _badge(m, 30),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(i == 0 ? '${m.name} · मुख्य' : m.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
+                Text(u.upi, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: _muted)),
+              ]),
+            ),
+            if (i == w.sel) const Icon(Icons.check_circle_rounded, size: 18, color: _green),
+            GestureDetector(
+              onTap: () => setState(() => rowMenu = open ? null : i),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 2, 4),
+                child: Icon(Icons.more_vert_rounded, size: 19, color: open ? _ink : _muted),
+              ),
+            ),
+          ]),
+        ),
+      ),
+      AnimatedSize(
+        duration: const Duration(milliseconds: 180),
+        child: !open
+            ? const SizedBox(width: double.infinity)
+            : Container(
+                margin: const EdgeInsets.only(top: 4, bottom: 4),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4))],
+                ),
+                child: Row(children: [
+                  _rowAct(Icons.edit_outlined, 'Edit', _ink, () => _openApp('qr:edit:$i')),
+                  _rowAct(Icons.star_outline_rounded, 'Main', _ink, () async {
+                    final x = w.upis.removeAt(i);
+                    w.upis.insert(0, x);
+                    w.sel = 0;
+                    rowMenu = null;
+                    await w.save();
+                    setState(() {});
+                  }),
+                  _rowAct(Icons.delete_outline_rounded, 'Delete', _red, () async {
+                    w.upis.removeAt(i);
+                    if (w.sel >= w.upis.length) w.sel = 0;
+                    rowMenu = null;
+                    await w.save();
+                    setState(() {
+                      if (w.upis.isEmpty) view = _V.qr;
+                    });
+                  }),
+                ]),
+              ),
+      ),
+    ]);
+  }
+
+  Widget _rowAct(IconData i, String t, Color c, VoidCallback onTap) => Expanded(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(9),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Column(children: [
+              Icon(i, size: 18, color: c == _ink ? _brown : c),
+              const SizedBox(height: 2),
+              Text(t, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c)),
+            ]),
+          ),
         ),
       );
 
@@ -396,12 +850,15 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                 height: 46,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
-                child: Text(k, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: _ink)),
+                child: k == '⌫'
+                    ? const Icon(Icons.backspace_outlined, size: 19, color: _ink)
+                    : Text(k, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: _ink)),
               ),
             ),
           ),
         );
     return Column(children: [
+      const SizedBox(height: 4),
       const Text('रकम डालें', style: TextStyle(fontSize: 12, color: _muted)),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -432,68 +889,6 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
       ]),
       const SizedBox(height: 4),
       const Text('खाली छोड़ें तो ग्राहक रकम ख़ुद भरेगा', style: TextStyle(fontSize: 10.5, color: _muted)),
-    ]);
-  }
-
-  // ───── ऐप (पॉपअप के अंदर ही खुलते हैं) ─────
-  Widget _appsTab() {
-    final list = owned.map(appById).whereType<AppItem>().toList();
-    return GridView.count(
-      crossAxisCount: 4,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 4,
-      childAspectRatio: 0.74,
-      children: [
-        for (final a in list)
-          GestureDetector(
-            onTap: () => setState(() {
-              if (a.id == 'qr') {
-                tab = 0;
-              } else {
-                appOpen = a.id;
-              }
-            }),
-            child: Column(children: [
-              Container(
-                width: 46,
-                height: 46,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(14)),
-                child: Text(a.icon, style: const TextStyle(fontSize: 22)),
-              ),
-              const SizedBox(height: 3),
-              Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 9.5, color: _ink)),
-            ]),
-          ),
-      ],
-    );
-  }
-
-  Widget _miniApp(String id) {
-    final a = appById(id);
-    if (a == null) return const SizedBox();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        _roundBtn('‹', () => setState(() => appOpen = null)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text('${a.icon} ${a.name}',
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
-        ),
-      ]),
-      const Spacer(),
-      Center(child: Text(a.icon, style: const TextStyle(fontSize: 56))),
-      const SizedBox(height: 8),
-      Center(child: Text(a.desc, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: _brown))),
-      const SizedBox(height: 12),
-      Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(12)),
-          child: const Text('ये ऐप बन रहा है — एक-एक करके चालू होंगे', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: _brown)),
-        ),
-      ),
-      const Spacer(),
     ]);
   }
 
@@ -561,7 +956,6 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           _chip('🔳 ₹500 का QR', () async {
             final p = await SharedPreferences.getInstance();
             await p.setInt('qrAmt', 500);
-            tab = 0;
             await _size(_M.open);
           }),
           _chip('📱 बोलो खोलो', () => _openApp()),

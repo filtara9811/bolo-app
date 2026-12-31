@@ -99,6 +99,15 @@ jobs:
           '''
           if 'xmlns:tools' not in s:
               s=s.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android"','<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"',1)
+          comp+='''
+                  <service android:name=".PayListener" android:label="बोलो — पैसा मिलने की आवाज़"
+                      android:exported="true"
+                      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.service.notification.NotificationListenerService"/>
+                      </intent-filter>
+                  </service>
+          '''
           s=s.replace('</application>',comp+'    </application>',1)
           q='''    <queries>
                   <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
@@ -116,6 +125,13 @@ jobs:
           open(m,'w').write(s)
           print(open(m).read())
           PY
+
+      - name: पैसा मिला सर्विस (Kotlin) जोड़ो
+        working-directory: app
+        run: |
+          d=$(dirname $(find android/app/src/main -name 'MainActivity.kt' | head -1))
+          echo "kotlin dir: $d"
+          cp native/PayListener.kt "$d/"
 
       - run: flutter pub get
         working-directory: app

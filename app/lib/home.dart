@@ -108,12 +108,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
 /// किसी छोटे ऐप को खोलना
 void openMiniApp(BuildContext context, String id) {
-  final a = appById(id);
-  if (a == null) return;
-  if (id == 'qr') {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QrScreen()));
+  if (id == 'pay:setup') {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QrScreen(action: 'setup')));
     return;
   }
+  if (id == 'qr' || id.startsWith('qr:')) {
+    final act = id.startsWith('qr:') ? id.substring(3) : null;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => QrScreen(action: act)));
+    return;
+  }
+  final a = appById(id);
+  if (a == null) return;
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => SoonScreen(app: a)));
 }
 
