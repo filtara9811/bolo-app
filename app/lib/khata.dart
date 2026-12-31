@@ -11,6 +11,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'backup.dart';
 import 'khata_data.dart';
 import 'pin.dart';
+import 'sheet.dart';
+import 'khata_more.dart';
+import 'native.dart';
 import 'theme.dart';
 import 'wallet.dart';
 
@@ -120,32 +123,62 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
   Future<KCustomer?> _addCustomer({String name = ''}) async {
     final nC = TextEditingController(text: name);
     final pC = TextEditingController();
-    var cat = tab == 'due' ? 'c' : tab;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          backgroundColor: B.panel,
-          title: Text('नया खाता', style: TextStyle(color: B.gold2)),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: nC, autofocus: name.isEmpty, style: TextStyle(color: B.txt), decoration: const InputDecoration(labelText: 'नाम', hintText: 'जैसे रमेश किराना')),
-              const SizedBox(height: 10),
-              TextField(controller: pC, keyboardType: TextInputType.phone, style: TextStyle(color: B.txt), decoration: const InputDecoration(labelText: 'मोबाइल नंबर (WhatsApp के लिए)')),
-              const SizedBox(height: 12),
-              _catChips(cat, (v) => set(() => cat = v)),
-            ]),
+    var cat = (tab == 'due' || tab == 'rem') ? 'c' : tab;
+    final ok = await openSheet<bool>(
+      context,
+      StatefulBuilder(
+        builder: (c, set) => Scaffold(
+          backgroundColor: B.ink,
+          appBar: AppBar(
+            backgroundColor: B.ink,
+            automaticallyImplyLeading: false,
+            title: Text('नया खाता', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
+            actions: [closeX(c)],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text('रद्द करें', style: TextStyle(color: B.dim))),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, nC.text.trim().isNotEmpty),
-              style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold),
-              child: const Text('जोड़ें'),
+          body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () async {
+                final r = await Native.pickContact();
+                if (r == null) return;
+                final ph = r.$2.length > 10 ? r.$2.substring(r.$2.length - 10) : r.$2;
+                set(() {
+                  if (r.$1.isNotEmpty) nC.text = r.$1;
+                  pC.text = ph;
+                });
+              },
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.goldDeep)),
+                child: Row(children: [
+                  Icon(Icons.contacts_outlined, color: B.gold2),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('फ़ोन के संपर्क से चुनें', style: TextStyle(color: B.txt, fontWeight: FontWeight.w600))),
+                  Icon(Icons.chevron_right_rounded, color: B.dim),
+                ]),
+              ),
             ),
-          ],
+            const SizedBox(height: 14),
+            TextField(controller: nC, autofocus: name.isEmpty, style: TextStyle(color: B.txt), decoration: const InputDecoration(labelText: 'नाम', hintText: 'जैसे रमेश किराना')),
+            const SizedBox(height: 10),
+            TextField(controller: pC, keyboardType: TextInputType.phone, style: TextStyle(color: B.txt), decoration: const InputDecoration(labelText: 'मोबाइल नंबर (WhatsApp के लिए)')),
+            const SizedBox(height: 14),
+            Text('श्रेणी', style: TextStyle(color: B.dim, fontSize: 12.5)),
+            const SizedBox(height: 6),
+            _catChips(cat, (v) => set(() => cat = v)),
+            const SizedBox(height: 20),
+            SizedBox(
+              height: 50,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(c, nC.text.trim().isNotEmpty),
+                style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                child: const Text('✓ खाता जोड़ें', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              ),
+            ),
+          ]),
         ),
       ),
+      h: 0.7,
     );
     if (ok != true) return null;
     final c = KCustomer(DateTime.now().microsecondsSinceEpoch.toString(), nC.text.trim(), pC.text.replaceAll(RegExp(r'\D'), ''), cat: cat);
@@ -187,7 +220,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _catMenu(String id, String name) async {
-    if (id == 'c' || id == 's' || id == 'due') return;
+    if (id == 'c' || id == 's' || id == 'due' || id == 'rem') return;
     final used = k.list.any((c) => c.cat == id);
     final r = await showModalBottomSheet<String>(
       context: context,
@@ -239,7 +272,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
     c ??= await _addCustomer(name: v.name);
     if (c == null || !mounted) return;
     final cc = c;
-    final e = await Navigator.push<KEntry>(context, MaterialPageRoute(builder: (_) => EntryPage(c: cc, kind: v.k, amount: v.amt, note: v.note)));
+    final e = await openSheet<KEntry>(context, EntryPage(c: cc, kind: v.k, amount: v.amt, note: v.note), h: 0.9);
     if (e != null) {
       cc.entries.add(e);
       await k.save();
@@ -270,7 +303,8 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
     final nCust = k.list.where((c) => !c.supplier).length;
     final nSup = k.list.where((c) => c.supplier).length;
     final dueCount = k.list.where(_isDue).length;
-    var list = k.list.where((c) => tab == 'due' ? _isDue(c) : c.cat == tab).toList();
+    final remCount = k.todayRem.length;
+    var list = k.list.where((c) => tab == 'due' ? _isDue(c) : (tab == 'rem' ? c.upcoming.isNotEmpty : c.cat == tab)).toList();
     if (q.isNotEmpty) list = k.list.where((c) => c.name.toLowerCase().contains(q.toLowerCase()) || c.phone.contains(q)).toList();
     list.sort((a, b) {
       if (sort == 'big') return b.bal.abs().compareTo(a.bal.abs());
@@ -285,7 +319,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
           IconButton(
             tooltip: 'बैकअप',
             icon: Icon(Icons.cloud_upload_outlined, color: B.gold2),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen())),
+            onPressed: () => openSheet(context, const BackupScreen()),
           ),
         ],
       ),
@@ -318,6 +352,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                   Expanded(
                     child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(14, 10, 4, 8), children: [
                       for (final c in k.cats) _tab(c.$1, c.$2),
+                      _tab('rem', '🔔 याद', badge: remCount),
                       _tab('due', 'आज वसूली', badge: dueCount),
                       GestureDetector(
                         onTap: _addCat,
@@ -363,7 +398,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(30, 50, 30, 0),
                   child: Text(
-                      tab == 'due' ? 'आज किसी से वसूली नहीं।\nग्राहक के हिसाब में "तारीख़" लगाएँ, उस दिन यहाँ दिखेगा।' : 'अभी कोई खाता नहीं।\nनीचे "जोड़ें" दबाएँ, या "बोलो" दबाकर कहें "रमेश 500 उधार"।',
+                      tab == 'rem' ? 'किसी की याद नहीं लगी।\nग्राहक के हिसाब में 🔔 दबाकर तारीख़ें चुनें।' : tab == 'due' ? 'आज किसी से वसूली नहीं।\nग्राहक के हिसाब में "तारीख़" लगाएँ, उस दिन यहाँ दिखेगा।' : 'अभी कोई खाता नहीं।\nनीचे "जोड़ें" दबाएँ, या "बोलो" दबाकर कहें "रमेश 500 उधार"।',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: B.dim, height: 1.6)),
                 ),
@@ -381,7 +416,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                     child: _halfBtn(Icons.person_add_alt_1_outlined, tab == 's' ? 'सप्लायर जोड़ें' : 'ग्राहक जोड़ें', () async {
                       final c = await _addCustomer();
                       if (c != null && mounted) {
-                        await Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerScreen(c: c, k: k)));
+                        await openSheet(context, CustomerScreen(c: c, k: k), h: 0.97);
                         setState(() {});
                       }
                     }),
@@ -510,14 +545,14 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
     final promise = c.promise > 0 && b > 0 ? ' · ${_d(DateTime.fromMillisecondsSinceEpoch(c.promise))} को देंगे' : '';
     return InkWell(
       onTap: () async {
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerScreen(c: c, k: k)));
+        await openSheet(context, CustomerScreen(c: c, k: k), h: 0.97);
         setState(() {});
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: B.line.withValues(alpha: 0.6)))),
         child: Row(children: [
-          _avatar(c.name),
+          remBadge(_avatar(c.name), c.upcoming.isNotEmpty),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -527,6 +562,9 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                 const SizedBox(width: 3),
                 Expanded(child: Text('$sub$promise', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: B.dim, fontSize: 12))),
               ]),
+              if (c.upcoming.isNotEmpty)
+                Text('🔔 याद: ${c.upcoming.take(3).map((r) => _d(DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt()))).join(', ')}',
+                    style: TextStyle(color: c.remToday ? B.gold : B.gold2, fontSize: 11.5, fontWeight: c.remToday ? FontWeight.w700 : FontWeight.w500)),
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -641,7 +679,7 @@ void openPhoto(BuildContext context, String path) => Navigator.push(
       MaterialPageRoute(
         builder: (_) => Scaffold(
           backgroundColor: Colors.black,
-          appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+          appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, automaticallyImplyLeading: false, actions: [closeX(context)]),
           body: Center(child: InteractiveViewer(maxScale: 5, child: Image.file(File(path)))),
         ),
       ),
@@ -740,15 +778,6 @@ class _CustomerScreenState extends State<CustomerScreen> {
     } catch (_) {}
   }
 
-  Future<void> _promise() async {
-    final now = DateTime.now();
-    final d = await showDatePicker(context: context, initialDate: now.add(const Duration(days: 3)), firstDate: now, lastDate: now.add(const Duration(days: 365)));
-    if (d == null) return;
-    c.promise = d.millisecondsSinceEpoch;
-    await k.save();
-    setState(() {});
-  }
-
   Future<void> _edit() async {
     final nC = TextEditingController(text: c.name);
     final pC = TextEditingController(text: c.phone);
@@ -827,11 +856,23 @@ class _CustomerScreenState extends State<CustomerScreen> {
   }
 
   Future<void> _add(String kind) async {
-    final e = await Navigator.push<KEntry>(context, MaterialPageRoute(builder: (_) => EntryPage(c: c, kind: kind)));
+    final e = await openSheet<KEntry>(context, EntryPage(c: c, kind: kind), h: 0.9);
     if (e == null) return;
+    final before = c.bal;
     c.entries.add(e);
     await k.save();
     setState(() {});
+    if (c.limit > 0 && c.bal > c.limit && mounted) {
+      showDialog(
+        context: context,
+        builder: (d) => AlertDialog(
+          backgroundColor: B.panel,
+          title: Text('⚠ उधार सीमा पार', style: TextStyle(color: _red)),
+          content: Text('${c.name} की सीमा ${rs(c.limit)} है।\nअब बाकी ${rs(c.bal)} हो गया${before <= c.limit ? '' : ' (पहले से ऊपर था)'}।', style: TextStyle(color: B.txt, height: 1.5)),
+          actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('ठीक है'))],
+        ),
+      );
+    }
     Future.delayed(const Duration(milliseconds: 250), () {
       if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
     });
@@ -864,10 +905,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
       appBar: AppBar(
         backgroundColor: B.ink,
         titleSpacing: 0,
+        automaticallyImplyLeading: false,
+        titleSpacing: 14,
         title: InkWell(
-          onTap: _edit,
+          onTap: _profile,
           child: Row(children: [
-            _avatar(c.name, size: 38),
+            remBadge(_avatar(c.name, size: 38), c.upcoming.isNotEmpty),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -877,7 +920,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
             ),
           ]),
         ),
-        actions: [IconButton(onPressed: _edit, icon: Icon(Icons.edit_outlined, color: B.gold2))],
+        actions: [
+          IconButton(tooltip: 'हिसाब PDF', onPressed: () => shareStatement(context, c), icon: Icon(Icons.picture_as_pdf_outlined, color: B.gold2)),
+          IconButton(onPressed: _edit, icon: Icon(Icons.edit_outlined, color: B.gold2)),
+          closeX(context),
+        ],
       ),
       body: Column(children: [
         Expanded(
@@ -909,13 +956,16 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text(b >= 0 ? 'कुल बाकी (लेने हैं)' : 'कुल (देने हैं)', style: TextStyle(color: B.dim, fontSize: 11.5)),
                               Text(rs(b.abs()), style: TextStyle(color: b > 0 ? _red : (b < 0 ? _green : B.dim), fontSize: 21, fontWeight: FontWeight.w800)),
-                              if (c.promise > 0 && b > 0) Text('वादा: ${_d(DateTime.fromMillisecondsSinceEpoch(c.promise))}', style: TextStyle(color: B.gold2, fontSize: 11)),
+                              if (c.upcoming.isNotEmpty)
+                                Text('🔔 याद: ${c.upcoming.take(3).map((r) => _d(DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt()))).join(', ')}', style: TextStyle(color: B.gold2, fontSize: 11))
+                              else if (c.promise > 0 && b > 0)
+                                Text('वादा: ${_d(DateTime.fromMillisecondsSinceEpoch(c.promise))}', style: TextStyle(color: B.gold2, fontSize: 11)),
                             ]),
                             const Spacer(),
                             _act(Icons.chat_outlined, _remind, wa: true),
                             _act(Icons.qr_code_2_rounded, _sendQr),
                             _act(Icons.call_outlined, c.phone.isEmpty ? null : _call),
-                            _act(Icons.event_outlined, _promise),
+                            _act(Icons.notifications_none_rounded, _reminders, gold: c.upcoming.isNotEmpty),
                           ]),
                         ),
                 ),
@@ -939,7 +989,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     const strike = TextDecoration.lineThrough;
     final bubble = GestureDetector(
       onTap: () async {
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => EntryDetail(c: c, k: k, e: e)));
+        await openSheet(context, EntryDetail(c: c, k: k, e: e), h: 0.72);
         setState(() {});
       },
       child: Opacity(
@@ -968,7 +1018,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 Text(rs((old['a'] as num).toDouble()), style: TextStyle(color: B.dim, fontSize: 12.5, decoration: strike)),
               ],
               const SizedBox(width: 12),
-              Text(hhmm(e.time), style: TextStyle(color: B.dim, fontSize: 10.5)),
+              Text(stamp(e.time), style: TextStyle(color: B.dim, fontSize: 10.5)),
             ]),
             if (e.photos.isNotEmpty) ...[
               const SizedBox(height: 7),
@@ -1019,7 +1069,22 @@ class _CustomerScreenState extends State<CustomerScreen> {
     ]);
   }
 
-  Widget _act(IconData i, VoidCallback? onTap, {bool wa = false}) => Padding(
+  Future<void> _reminders() async {
+    await openSheet(context, ReminderSheet(c: c, k: k), h: 0.86);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _profile() async {
+    await openSheet(context, CustomerProfile(c: c, k: k), h: 0.94);
+    if (!mounted) return;
+    if (!k.list.contains(c)) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {});
+  }
+
+  Widget _act(IconData i, VoidCallback? onTap, {bool wa = false, bool gold = false}) => Padding(
         padding: const EdgeInsets.only(left: 7),
         child: InkWell(
           onTap: onTap,
@@ -1029,7 +1094,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
             child: Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(color: wa ? _waBg : B.panel2, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: wa ? _waBg : B.panel2, borderRadius: BorderRadius.circular(12), border: gold ? Border.all(color: B.gold, width: 1.4) : null),
               child: Icon(i, size: 19, color: wa ? _waFg : B.gold2),
             ),
           ),
@@ -1213,6 +1278,8 @@ class _EntryPageState extends State<EntryPage> {
             ]),
           ),
         ]),
+        automaticallyImplyLeading: false,
+        actions: [closeX(context)],
       ),
       body: Column(children: [
         Expanded(
@@ -1348,7 +1415,7 @@ class _EntryDetailState extends State<EntryDetail> {
   Future<void> _editAll() async {
     if (!await _pin('लेन-देन बदलने के लिए')) return;
     if (!mounted) return;
-    final r = await Navigator.push<KEntry>(context, MaterialPageRoute(builder: (_) => EntryPage(c: c, edit: e)));
+    final r = await openSheet<KEntry>(context, EntryPage(c: c, edit: e), h: 0.9);
     if (r != null) {
       await k.save();
       setState(() {});
@@ -1522,6 +1589,8 @@ class _EntryDetailState extends State<EntryDetail> {
           const SizedBox(width: 10),
           Expanded(child: Text('${c.name} · ${give ? c.uLabel : c.mLabel}', overflow: TextOverflow.ellipsis, style: TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 16))),
         ]),
+        automaticallyImplyLeading: false,
+        actions: [closeX(context)],
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 24), children: [
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [

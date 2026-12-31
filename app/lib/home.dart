@@ -9,6 +9,9 @@ import 'backup.dart';
 import 'pin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
+import 'khata_data.dart';
+import 'wallet.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -141,6 +144,67 @@ class HomeTab extends StatefulWidget {
 class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
   late final AnimationController spin = AnimationController(vsync: this, duration: Duration(milliseconds: 900))..forward();
   double rot = 0; // उँगली से घुमाया कोण
+  List<KCustomer> rem = [];
+  String shop = '', upi = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRem();
+  }
+
+  Future<void> _loadRem() async {
+    final k = await Khata.load();
+    final w = await Wallet.load();
+    if (!mounted) return;
+    setState(() {
+      rem = k.todayRem;
+      shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
+      upi = w.cur?.upi ?? '';
+    });
+  }
+
+  Widget _remCard() => Container(
+        margin: EdgeInsets.only(top: 14),
+        padding: EdgeInsets.fromLTRB(14, 12, 10, 8),
+        decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: B.goldDeep)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.notifications_active_outlined, color: B.gold, size: 20),
+            SizedBox(width: 8),
+            Text('आज याद दिलाना है · ${rem.length}', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800, fontSize: 15)),
+          ]),
+          SizedBox(height: 6),
+          for (final c in rem.take(4))
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(c.name, style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
+                    Text('${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'}', style: TextStyle(color: B.dim, fontSize: 12)),
+                  ]),
+                ),
+                FilledButton.icon(
+                  onPressed: () async {
+                    final r = c.rems.firstWhere((r) {
+                      final d = DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt());
+                      final n = DateTime.now();
+                      return d.year == n.year && d.month == n.month && d.day == n.day;
+                    }, orElse: () => {'m': ''});
+                    final msg = '${r['m'] ?? ''}'.isEmpty ? Khata.defaultMsg(c, shop, upi) : '${r['m']}';
+                    await launchUrl(Uri.parse(Khata.waLink(c, msg)), mode: LaunchMode.externalApplication);
+                  },
+                  style: FilledButton.styleFrom(backgroundColor: Color(0xFF1F8A4C), foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
+                  icon: Icon(Icons.send_rounded, size: 16),
+                  label: Text('भेजें'),
+                ),
+              ]),
+            ),
+          if (rem.length > 4)
+            TextButton(onPressed: () => openMiniApp(context, 'udhar'), child: Text('सब देखें (${rem.length})', style: TextStyle(color: B.gold2))),
+        ]),
+      );
 
   @override
   void dispose() {
@@ -171,6 +235,7 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
           ),
         ),
       ]),
+      if (rem.isNotEmpty) _remCard(),
       SizedBox(height: 18),
       AspectRatio(
         aspectRatio: 1,

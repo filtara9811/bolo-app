@@ -15,12 +15,40 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.PluginRegistry
+import android.app.Activity
+import android.provider.ContactsContract
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 
 /** बोलो के छोटे native काम — हर इंजन (ऐप + तैरती पट्टी) में चलता है */
-class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
+class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware, PluginRegistry.ActivityResultListener {
+    private var act: Activity? = null
+    private var actB: ActivityPluginBinding? = null
+    private var pickRes: MethodChannel.Result? = null
+
+    override fun onAttachedToActivity(b: ActivityPluginBinding) { act = b.activity; actB = b; b.addActivityResultListener(this) }
+    override fun onDetachedFromActivityForConfigChanges() { actB?.removeActivityResultListener(this); act = null }
+    override fun onReattachedToActivityForConfigChanges(b: ActivityPluginBinding) = onAttachedToActivity(b)
+    override fun onDetachedFromActivity() { actB?.removeActivityResultListener(this); act = null; actB = null }
+
+    override fun onActivityResult(req: Int, code: Int, data: Intent?): Boolean {
+        if (req != 7301) return false
+        val r = pickRes ?: return true
+        pickRes = null
+        if (code != Activity.RESULT_OK || data?.data == null) { r.success(null); return true }
+        try {
+            ctx.contentResolver.query(data.data!!, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
+                if (c.moveToFirst()) { r.success(mapOf("name" to (c.getString(0) ?: ""), "phone" to (c.getString(1) ?: ""))); return true }
+            }
+        } catch (e: Exception) {}
+        r.success(null)
+        return true
+    }
+
     private lateinit var ch: MethodChannel
     private lateinit var ctx: Context
     private val main = Handler(Looper.getMainLooper())
@@ -138,6 +166,34 @@ class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 } catch (e: Exception) {
                     result.success(false)
                 }
+            }
+            // सारी याद एक साथ: पुरानी रद्द, नई तय
+            // फ़ोन के संपर्क से एक नाम+नंबर (बिना अनुमति — Android का अपना चुनाव पेज)
+            "pickContact" -> {
+                val a = act ?: return result.success(null)
+                pickRes?.success(null)
+                pickRes = result
+                try {
+                    a.startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 7301)
+                } catch (e: Exception) { pickRes = null; result.success(null) }
+            }
+            "remSync" -> {
+                val sp = ctx.getSharedPreferences("bolo_rem", Context.MODE_PRIVATE)
+                for (old in (sp.getString("ids", "") ?: "").split(",").filter { it.isNotEmpty() }) {
+                    old.toIntOrNull()?.let { ReminderReceiver.cancel(ctx, it) }
+                }
+                val l = call.argument<List<Map<String, Any>>>("l") ?: emptyList()
+                val ids = mutableListOf<String>()
+                val now = System.currentTimeMillis()
+                for (m in l) {
+                    val id = (m["id"] as Number).toInt()
+                    val at = (m["t"] as Number).toLong()
+                    if (at <= now) continue
+                    ReminderReceiver.schedule(ctx, id, at, "${m["title"]}", "${m["text"]}", "${m["wa"]}")
+                    ids.add(id.toString())
+                }
+                sp.edit().putString("ids", ids.joinToString(",")).apply()
+                result.success(ids.size)
             }
             else -> result.notImplemented()
         }

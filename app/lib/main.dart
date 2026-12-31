@@ -8,6 +8,7 @@ import 'wallet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'patti.dart';
 import 'theme.dart';
+import 'khata_data.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +17,7 @@ Future<void> main() async {
   ThemeCtl.apply(p.getString('themeMode') ?? 'dark');
   runApp(BoloApp());
   _refreshLock();
+  Khata.load().then((k) => k.syncReminders()); // फ़ोन रीस्टार्ट के बाद भी याद फिर से तय
 }
 
 class BoloApp extends StatelessWidget {

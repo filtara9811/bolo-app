@@ -57,6 +57,26 @@ class Native {
     }
   }
 
+  /// याद: [{id, t, title, text, wa}]
+  static Future<int> remSync(List<Map<String, Object>> l) async {
+    try {
+      return await _c.invokeMethod<int>('remSync', {'l': l}) ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// संपर्क चुनें → (नाम, नंबर)
+  static Future<(String, String)?> pickContact() async {
+    try {
+      final m = await _c.invokeMethod<Map>('pickContact');
+      if (m == null) return null;
+      return ('${m['name'] ?? ''}', '${m['phone'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), ''));
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<Object?> addTile() async {
     try {
       return await _c.invokeMethod('addTile');

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'wallet.dart';
+import 'native.dart';
 
 /// एक लेन-देन: u = उधार दिया (ग्राहक) / माल लिया (सप्लायर) · m = पैसा मिला / पैसा दिया
 class KEntry {
@@ -52,9 +53,30 @@ class KCustomer {
   int promise; // वादे की तारीख़ (0 = नहीं)
   int remind; // आख़िरी बार याद दिलाया
   List<KEntry> entries;
-  KCustomer(this.id, this.name, this.phone, {this.cat = 'c', List<String>? alias, this.promise = 0, this.remind = 0, List<KEntry>? entries})
+  List<Map<String, dynamic>> rems; // याद: {t: कब (ms), m: संदेश}
+  Map<String, String> x; // firm, phone2, email, addr, gst
+  double limit; // उधार सीमा (0 = नहीं)
+  KCustomer(this.id, this.name, this.phone,
+      {this.cat = 'c', List<String>? alias, this.promise = 0, this.remind = 0, List<KEntry>? entries, List<Map<String, dynamic>>? rems, Map<String, String>? x, this.limit = 0})
       : alias = alias ?? [],
-        entries = entries ?? [];
+        entries = entries ?? [],
+        rems = rems ?? [],
+        x = x ?? {};
+
+  /// आने वाली / आज की याद (बीती हुई नहीं)
+  List<Map<String, dynamic>> get upcoming {
+    final n = DateTime.now();
+    final today = DateTime(n.year, n.month, n.day).millisecondsSinceEpoch;
+    return rems.where((r) => (r['t'] as num).toInt() >= today).toList()..sort((a, b) => (a['t'] as num).compareTo(b['t'] as num));
+  }
+
+  bool get remToday {
+    final n = DateTime.now();
+    return rems.any((r) {
+      final d = DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt());
+      return d.year == n.year && d.month == n.month && d.day == n.day;
+    });
+  }
 
   bool get supplier => cat == 's';
   List<KEntry> get live => entries.where((e) => !e.del).toList();
@@ -84,6 +106,9 @@ class KCustomer {
         'pr': promise,
         'rm': remind,
         'e': entries.map((e) => e.toJson()).toList(),
+        'rem': rems,
+        'x': x,
+        'lim': limit,
       };
   static KCustomer from(Map m) => KCustomer(
         '${m['id']}',
@@ -94,6 +119,12 @@ class KCustomer {
         promise: (m['pr'] as num?)?.toInt() ?? 0,
         remind: (m['rm'] as num?)?.toInt() ?? 0,
         entries: [for (final e in (m['e'] as List? ?? [])) KEntry.from(e as Map)],
+        rems: [
+          for (final r in (m['rem'] as List? ?? [])) Map<String, dynamic>.from(r as Map),
+          if (m['rem'] == null && ((m['pr'] as num?)?.toInt() ?? 0) > 0) {'t': (m['pr'] as num).toInt() + 10 * 3600000, 'm': ''},
+        ],
+        x: {for (final e in ((m['x'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'},
+        limit: (m['lim'] as num?)?.toDouble() ?? 0,
       );
 }
 
@@ -161,7 +192,46 @@ class Khata {
     await p.setInt('khataSeen', seen);
     final d = done.toList();
     await p.setStringList('khataDone', d.length > 300 ? d.sublist(d.length - 300) : d);
+    syncReminders();
   }
+
+  /// याद का संदेश (अपने आप)
+  static String defaultMsg(KCustomer c, String shop, String upi) => c.supplier
+      ? 'नमस्ते ${c.name} जी 🙏\n$shop का आपके यहाँ ${rs(c.bal.abs())} का हिसाब है।\nधन्यवाद — $shop'
+      : 'नमस्ते ${c.name} जी 🙏\n$shop में आपका *${rs(c.bal)}* बाकी है।${upi.isNotEmpty ? '\nUPI ID: $upi' : ''}\nधन्यवाद — $shop';
+
+  static String waLink(KCustomer c, String msg) {
+    final p = c.phone.replaceAll(RegExp(r'\D'), '');
+    final ph = p.length == 10 ? '91$p' : p;
+    return ph.isEmpty ? 'https://wa.me/?text=${Uri.encodeComponent(msg)}' : 'https://wa.me/$ph?text=${Uri.encodeComponent(msg)}';
+  }
+
+  /// सारी याद फ़ोन में तय करें (सूचना उसी समय आएगी)
+  Future<void> syncReminders() async {
+    try {
+      final w = await Wallet.load();
+      final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
+      final upi = w.cur?.upi ?? '';
+      final l = <Map<String, Object>>[];
+      for (final c in list) {
+        for (final r in c.upcoming) {
+          final t = (r['t'] as num).toInt();
+          final msg = '${r['m'] ?? ''}'.isEmpty ? defaultMsg(c, shop, upi) : '${r['m']}';
+          l.add({
+            'id': (c.id.hashCode ^ t).abs() % 2000000000,
+            't': t,
+            'title': '🔔 आज ${c.name} को याद दिलाना है',
+            'text': '${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'} · संदेश तैयार है',
+            'wa': waLink(c, msg),
+          });
+        }
+      }
+      await Native.remSync(l);
+    } catch (_) {}
+  }
+
+  /// आज जिन्हें याद दिलाना है
+  List<KCustomer> get todayRem => list.where((c) => c.remToday).toList();
 
   /// UPI से आए नए पैसे: नाम मिले तो अपने आप "पैसा मिला", नहीं तो "किसका है?" में
   Future<void> _settle() async {
