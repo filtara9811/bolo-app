@@ -86,6 +86,8 @@ jobs:
           m='android/app/src/main/AndroidManifest.xml'
           s=open(m).read()
           s=re.sub(r'android:label="[^"]*"','android:label="बोलो"',s)
+          if 'android:allowBackup' not in s:
+              s=s.replace('<application','<application android:allowBackup="true"',1)
           perms=''.join('    <uses-permission android:name="android.permission.%s"/>\n'%p for p in [
             'INTERNET','SYSTEM_ALERT_WINDOW','FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','POST_NOTIFICATIONS','VIBRATE','CAMERA','RECORD_AUDIO'])
           perms+='    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n'

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/material.dart' show IconData, Icons;
 
 /// एक छोटा ऐप
 class AppItem {
@@ -132,3 +133,58 @@ class Store {
     } catch (_) {}
   }
 }
+
+/// हर ऐप का सादा प्रोफ़ेशनल आइकन (इमोजी की जगह)
+const Map<String, IconData> _icons = {
+  'qr': Icons.qr_code_2_rounded,
+  'read': Icons.volume_up_outlined,
+  'speak': Icons.mic_none_rounded,
+  'tr': Icons.translate_rounded,
+  'sum': Icons.short_text_rounded,
+  'reply2': Icons.forum_outlined,
+  'easy': Icons.lightbulb_outline_rounded,
+  'vnote': Icons.headphones_outlined,
+  'ocr': Icons.document_scanner_outlined,
+  'polite': Icons.handshake_outlined,
+  'mail': Icons.mail_outline_rounded,
+  'link': Icons.link_rounded,
+  'snip': Icons.push_pin_outlined,
+  'assets': Icons.inventory_2_outlined,
+  'bill': Icons.receipt_long_outlined,
+  'parchi': Icons.list_alt_rounded,
+  'poster': Icons.image_outlined,
+  'udhar': Icons.menu_book_outlined,
+  'remind': Icons.alarm_rounded,
+  'gst': Icons.calculate_outlined,
+  'stock': Icons.warehouse_outlined,
+  'rate': Icons.sell_outlined,
+  'vcard': Icons.badge_outlined,
+  'wachat': Icons.chat_outlined,
+  'walink': Icons.add_link_rounded,
+  'gsum': Icons.groups_outlined,
+  'wish': Icons.celebration_outlined,
+  'notice': Icons.campaign_outlined,
+  'tmpl': Icons.text_snippet_outlined,
+  'shot': Icons.screenshot_outlined,
+  'rec': Icons.radio_button_checked_rounded,
+  'home': Icons.school_outlined,
+  'med': Icons.medication_outlined,
+  'kharch': Icons.account_balance_wallet_outlined,
+  'emi': Icons.event_outlined,
+  'scan': Icons.picture_as_pdf_outlined,
+  'pass': Icons.portrait_outlined,
+  'form': Icons.assignment_outlined,
+  'naap': Icons.straighten_rounded,
+  'doodh': Icons.local_drink_outlined,
+  'reel': Icons.movie_creation_outlined,
+  'cap': Icons.tag_rounded,
+  'subs': Icons.subtitles_outlined,
+  'nameai': Icons.auto_awesome_outlined,
+  'bio': Icons.work_outline_rounded,
+  'invite': Icons.card_giftcard_outlined,
+  'meet': Icons.record_voice_over_outlined,
+  'pdf': Icons.quiz_outlined,
+  'todo': Icons.task_alt_rounded,
+  'share': Icons.ios_share_rounded,
+};
+IconData iconOf(String id) => _icons[id] ?? Icons.apps_rounded;

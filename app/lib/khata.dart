@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'khata_data.dart';
+import 'backup.dart';
 import 'theme.dart';
 import 'wallet.dart';
 
@@ -27,7 +28,8 @@ String _ago(int ms) {
 
 /// ऐप: खाता — किसका कितना बाकी
 class KhataScreen extends StatefulWidget {
-  const KhataScreen({super.key});
+  final bool startVoice;
+  const KhataScreen({super.key, this.startVoice = false});
   @override
   State<KhataScreen> createState() => _KhataScreenState();
 }
@@ -42,7 +44,9 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _load();
+    _load().then((_) {
+      if (widget.startVoice && mounted) _voice();
+    });
   }
 
   @override
@@ -179,7 +183,17 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
         return b.last.compareTo(a.last);
       });
     return Scaffold(
-      appBar: AppBar(backgroundColor: B.ink, title: const Text('खाता', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700))),
+      appBar: AppBar(
+        backgroundColor: B.ink,
+        title: const Text('खाता', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
+        actions: [
+          IconButton(
+            tooltip: 'बैकअप',
+            icon: const Icon(Icons.cloud_upload_outlined, color: B.gold2),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen())),
+          ),
+        ],
+      ),
       floatingActionButton: !ready
           ? null
           : Row(mainAxisSize: MainAxisSize.min, children: [

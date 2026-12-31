@@ -9,6 +9,8 @@ import 'patti_ctl.dart';
 import 'theme.dart';
 import 'wallet.dart';
 import 'native.dart';
+import 'data.dart';
+import 'khata_data.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -25,7 +27,7 @@ class PattiApp extends StatelessWidget {
 
 enum _M { small, open, rani }
 
-enum _V { qr, pad, upis, menu, history, pay, pick }
+enum _V { qr, pad, upis, menu, history, pay, pick, apps }
 
 const _ink = Color(0xFF1D1609);
 const _soft = Color(0xFFEFE6D2);
@@ -46,6 +48,8 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   _M mode = _M.small;
   _V view = _V.qr;
   Wallet w = Wallet();
+  Khata kh = Khata();
+  String ovApp = 'qr'; // पॉपअप में कौन सा ऐप: qr | udhar
   String buf = '';
   int page = 0;
   int? rowMenu; // किस UPI ID का ⋮ खुला है
@@ -74,9 +78,13 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   Future<void> _load() async {
     final nw = await Wallet.load();
     final p = await SharedPreferences.getInstance();
+    final app = p.getString('ovApp') ?? 'qr';
+    final nk = app == 'udhar' ? await Khata.load() : kh;
     if (!mounted) return;
     setState(() {
       w = nw;
+      kh = nk;
+      ovApp = app;
       y = p.getDouble('ovY') ?? 0;
     });
   }
@@ -108,10 +116,12 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   /// सिर्फ़ भुगतान की लिस्ट ताज़ा (चुनी UPI / रकम वैसी ही रहे)
   Future<void> _refresh() async {
     final nw = await Wallet.load();
+    final nk = ovApp == 'udhar' ? await Khata.load() : kh;
     if (!mounted) return;
     setState(() {
       w.log = nw.log;
       w.listenOn = nw.listenOn;
+      kh = nk;
     });
   }
 
@@ -209,10 +219,10 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
             const Text('आज', style: TextStyle(fontSize: 8.5, color: Color(0xFFB9D8C6), height: 1.1)),
             Text('${now.day}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white, height: 1.05)),
-            const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(Icons.qr_code_2_rounded, size: 11, color: B.gold2),
-              SizedBox(width: 2),
-              Text('QR', style: TextStyle(fontSize: 9, color: B.gold2, height: 1.2)),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(ovApp == 'udhar' ? Icons.menu_book_outlined : Icons.qr_code_2_rounded, size: 11, color: B.gold2),
+              const SizedBox(width: 2),
+              Text(ovApp == 'udhar' ? 'खाता' : 'QR', style: const TextStyle(fontSize: 9, color: B.gold2, height: 1.2)),
             ]),
             const SizedBox(height: 3),
             Container(
@@ -232,7 +242,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     final Widget content = switch (view) {
       _V.pad => _pad(),
       _V.history => _history(),
-      _ => _pages(),
+      _ => ovApp == 'udhar' ? _khataMini() : _pages(),
     };
     return Container(
       margin: const EdgeInsets.fromLTRB(6, 6, 4, 6),
@@ -250,7 +260,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
             Expanded(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
-                child: KeyedSubtree(key: ValueKey(view == _V.upis || view == _V.menu || view == _V.pay || view == _V.pick ? _V.qr : view), child: content),
+                child: KeyedSubtree(key: ValueKey(view == _V.upis || view == _V.menu || view == _V.pay || view == _V.pick || view == _V.apps ? _V.qr : view), child: content),
               ),
             ),
           ]),
@@ -259,12 +269,34 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         if (view == _V.upis) _upiSheet(),
         if (view == _V.pay) _paySheet(),
         if (view == _V.pick) _pickSheet(),
+        if (view == _V.apps) _appsSheet(),
       ]),
     );
   }
 
   Widget _header() => Row(children: [
-        GestureDetector(onTap: () => _openApp(), child: const BoloLogo(size: 30)),
+        GestureDetector(
+          onTap: () => setState(() => view = view == _V.apps ? _V.qr : _V.apps),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              boxShadow: view == _V.apps ? const [BoxShadow(color: B.gold, spreadRadius: 2)] : null,
+            ),
+            child: const BoloLogo(size: 30),
+          ),
+        ),
+        if (ovApp == 'udhar') ...[
+          const SizedBox(width: 6),
+          GestureDetector(
+            onTap: () => setState(() => view = _V.apps),
+            child: const Row(children: [
+              Icon(Icons.menu_book_outlined, size: 15, color: _ink),
+              SizedBox(width: 3),
+              Text('उधार खाता', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _ink)),
+              Icon(Icons.expand_more_rounded, size: 15, color: _ink),
+            ]),
+          ),
+        ],
         const Spacer(),
         _roundIcon(Icons.more_vert_rounded, () => setState(() => view = view == _V.menu ? _V.qr : _V.menu),
             on: view == _V.menu),
@@ -429,6 +461,208 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         ),
         const SizedBox(height: 4),
       ]);
+
+  // ───── लोगो दबाया: पॉपअप में कौन सा ऐप दिखे ─────
+  static const _switchApps = ['qr', 'udhar', 'bill', 'remind', 'read', 'naap'];
+
+  Future<void> _pickOvApp(String id) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('ovApp', id);
+    final nk = id == 'udhar' ? await Khata.load() : kh;
+    if (!mounted) return;
+    setState(() {
+      ovApp = id;
+      kh = nk;
+      view = _V.qr;
+    });
+  }
+
+  Widget _appsSheet() => Positioned(
+        left: 0,
+        right: 0,
+        top: 46,
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          decoration: BoxDecoration(
+            color: B.cream,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 20, offset: Offset(0, 8))],
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('पॉपअप में कौन सा ऐप दिखे?', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _ink)),
+            const SizedBox(height: 10),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 7,
+              crossAxisSpacing: 7,
+              childAspectRatio: 0.95,
+              children: [
+                for (final id in _switchApps)
+                  Builder(builder: (_) {
+                    final a = appById(id);
+                    final ready = kReady.contains(id);
+                    final on = ovApp == id;
+                    return GestureDetector(
+                      onTap: ready ? () => _pickOvApp(id) : null,
+                      child: Opacity(
+                        opacity: ready ? 1 : 0.45,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: on ? const Color(0xFFFFF8E6) : Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: on ? B.goldDeep : _edge, width: on ? 1.6 : 1),
+                          ),
+                          child: Stack(children: [
+                            Center(
+                              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(10)),
+                                  child: Icon(iconOf(id), size: 18, color: B.gold2),
+                                ),
+                                const SizedBox(height: 4),
+                                FittedBox(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                                    child: Text(a?.name ?? id, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _ink)),
+                                  ),
+                                ),
+                                if (!ready) const Text('जल्द', style: TextStyle(fontSize: 9, color: _muted)),
+                              ]),
+                            ),
+                            if (on) const Positioned(top: 4, right: 6, child: Icon(Icons.check_rounded, size: 14, color: _green)),
+                          ]),
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+            const SizedBox(height: 10),
+            GestureDetector(
+              onTap: () => _openApp(),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(12)),
+                child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.open_in_new_rounded, size: 15, color: B.gold2),
+                  SizedBox(width: 6),
+                  Text('पूरी स्क्रीन पर बोलो खोलें', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: B.gold2)),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Center(child: Text('जो चुनेंगे, अगली बार पट्टी दबाने पर वही खुलेगा', style: TextStyle(fontSize: 9.5, color: _muted))),
+          ]),
+        ),
+      );
+
+  // ───── पॉपअप में खाता ─────
+  Widget _khataMini() {
+    final top = [...kh.list.where((c) => c.bal != 0)]..sort((a, b) => b.bal.abs().compareTo(a.bal.abs()));
+    return Column(children: [
+      const SizedBox(height: 8),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(color: const Color(0xFFF6EFDF), borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('लेने हैं', style: TextStyle(fontSize: 9.5, color: _muted)),
+              Text(rs(kh.lene), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _red)),
+            ]),
+          ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('देने हैं', style: TextStyle(fontSize: 9.5, color: _muted)),
+              Text(rs(kh.dene), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _green)),
+            ]),
+          ),
+        ]),
+      ),
+      if (kh.pending.isNotEmpty)
+        GestureDetector(
+          onTap: () => _openApp('udhar'),
+          child: Container(
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+            decoration: BoxDecoration(color: const Color(0xFFE8F5EC), borderRadius: BorderRadius.circular(10)),
+            child: Row(children: [
+              const Icon(Icons.call_received_rounded, size: 14, color: _green),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text('${kh.pending.length} भुगतान आए — किसके खाते में?',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: _green, fontWeight: FontWeight.w700)),
+              ),
+            ]),
+          ),
+        ),
+      const SizedBox(height: 6),
+      Align(alignment: Alignment.centerLeft, child: Text(top.isEmpty ? '' : 'ज़्यादा बाकी', style: const TextStyle(fontSize: 10, color: _muted))),
+      Expanded(
+        child: top.isEmpty
+            ? const Center(
+                child: Text('अभी कोई बाकी नहीं।\n"बोलकर लिखें" दबाकर कहें "रमेश 500 उधार"', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: _muted, height: 1.5)),
+              )
+            : ListView(padding: EdgeInsets.zero, children: [
+                for (final c in top.take(6))
+                  GestureDetector(
+                    onTap: () => _openApp('udhar'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
+                      child: Row(children: [
+                        Container(
+                          width: 26,
+                          height: 26,
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(color: _soft, shape: BoxShape.circle),
+                          child: Text(c.name.characters.first, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _brown)),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: _ink))),
+                        Text(rs(c.bal.abs()), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: c.bal > 0 ? _red : _green)),
+                      ]),
+                    ),
+                  ),
+              ]),
+      ),
+      const SizedBox(height: 6),
+      Row(children: [
+        Expanded(
+          child: GestureDetector(
+            onTap: () => _openApp('udhar:voice'),
+            child: Container(
+              height: 36,
+              decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(11)),
+              child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.mic_none_rounded, size: 16, color: B.gold2),
+                SizedBox(width: 5),
+                Text('बोलकर लिखें', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: B.gold2)),
+              ]),
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: GestureDetector(
+            onTap: () => _openApp('udhar'),
+            child: Container(
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(11), border: Border.all(color: _dark, width: 1.3)),
+              child: const Text('पूरा खाता ›', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _dark)),
+            ),
+          ),
+        ),
+      ]),
+    ]);
+  }
 
   // ───── नीचे सादी कमाई पट्टी + Receive / Pay ─────
   Widget _earn() {

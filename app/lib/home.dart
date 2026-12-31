@@ -5,6 +5,7 @@ import 'data.dart';
 import 'patti_ctl.dart';
 import 'qr.dart';
 import 'khata.dart';
+import 'backup.dart';
 import 'theme.dart';
 
 class HomeShell extends StatefulWidget {
@@ -118,8 +119,8 @@ void openMiniApp(BuildContext context, String id) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => QrScreen(action: act)));
     return;
   }
-  if (id == 'udhar') {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KhataScreen()));
+  if (id == 'udhar' || id == 'udhar:voice') {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => KhataScreen(startVoice: id == 'udhar:voice')));
     return;
   }
   final a = appById(id);
@@ -137,6 +138,7 @@ class HomeTab extends StatefulWidget {
 
 class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
   late final AnimationController spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..forward();
+  double rot = 0; // उँगली से घुमाया कोण
 
   @override
   void dispose() {
@@ -172,9 +174,18 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
         aspectRatio: 1,
         child: LayoutBuilder(builder: (context, c) {
           final size = c.maxWidth;
-          final r = size / 2 - 38;
+          final r = size / 2 - 42;
           final n = mine.length;
-          return AnimatedBuilder(
+          final ctr = Offset(size / 2, size / 2);
+          return GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onPanUpdate: (d) {
+              final p2 = d.localPosition - ctr;
+              final p1 = p2 - d.delta;
+              if (p2.distance < 40) return;
+              setState(() => rot += math.atan2(p2.dy, p2.dx) - math.atan2(p1.dy, p1.dx));
+            },
+            child: AnimatedBuilder(
             animation: spin,
             builder: (context, _) {
               final t = Curves.easeOutBack.transform(spin.value);
@@ -190,9 +201,9 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
                 ),
                 for (int i = 0; i < n; i++)
                   Builder(builder: (_) {
-                    final ang = -math.pi / 2 + (2 * math.pi * i / math.max(n, 1)) * t;
-                    final x = size / 2 + r * math.cos(ang) - 32;
-                    final y = size / 2 + r * math.sin(ang) - 32;
+                    final ang = -math.pi / 2 + rot + (2 * math.pi * i / math.max(n, 1)) * t;
+                    final x = size / 2 + r * math.cos(ang) - 38;
+                    final y = size / 2 + r * math.sin(ang) - 28;
                     return Positioned(
                       left: x,
                       top: y,
@@ -201,11 +212,12 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
                   }),
               ]);
             },
+          ),
           );
         }),
       ),
       const SizedBox(height: 8),
-      const Text('ऐप पर टैप करें, खुल जाएगा · नीचे बीच वाले बटन से नए ऐप लें',
+      const Text('गोला उँगली से घुमाएँ · ऐप पर टैप करें, खुल जाएगा',
           textAlign: TextAlign.center, style: TextStyle(color: B.dim, fontSize: 13.5)),
       const SizedBox(height: 16),
       Row(children: [
@@ -220,30 +232,37 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
 
   Widget _ringIcon(AppItem a) => GestureDetector(
         onTap: () => openMiniApp(context, a.id),
-        child: Stack(clipBehavior: Clip.none, children: [
-          Container(
-            width: 64,
-            height: 64,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: B.panel2,
-              shape: BoxShape.circle,
-              border: Border.all(color: B.gold, width: 1.6),
-              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, 4))],
-            ),
-            child: Text(a.icon, style: const TextStyle(fontSize: 28)),
-          ),
-          if (a.ai)
-            Positioned(
-              right: -4,
-              bottom: -2,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(8)),
-                child: const Text('AI', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: B.onGold)),
+        child: SizedBox(
+          width: 76,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Stack(clipBehavior: Clip.none, children: [
+              Container(
+                width: 56,
+                height: 56,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: B.panel2,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: B.goldDeep, width: 1.4),
+                  boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, 4))],
+                ),
+                child: Icon(iconOf(a.id), color: B.gold2, size: 25),
               ),
-            ),
-        ]),
+              if (a.ai)
+                Positioned(
+                  right: -6,
+                  bottom: -2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(gradient: B.goldGrad, borderRadius: BorderRadius.circular(8)),
+                    child: const Text('AI', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: B.onGold)),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 3),
+            Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: B.dim, fontSize: 10.5)),
+          ]),
+        ),
       );
 
   Widget _pattiSwitch() => GestureDetector(
@@ -412,7 +431,7 @@ class _StoreSheetState extends State<_StoreSheet> {
             height: 46,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.line)),
-            child: Text(a.icon, style: const TextStyle(fontSize: 24)),
+            child: Icon(iconOf(a.id), color: B.gold2, size: 24),
           ),
           const Spacer(),
           if (a.ai)
@@ -484,17 +503,19 @@ class ProfileTab extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 14),
-      _row(context, '🔑', 'लाइसेंस की डालें', 'रीसेलर से मिली की से ऐप चालू करें', () => _licenseDialog(context)),
-      _row(context, '🧲', 'तैरती पट्टी', Store.i.patti ? 'चालू है' : 'बंद है',
+      _row(context, Icons.cloud_upload_outlined, 'बैकअप और डेटा', 'Google Drive बैकअप, फ़ाइल बनाएँ, वापस लाएँ',
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen()))),
+      _row(context, Icons.key_outlined, 'लाइसेंस की डालें', 'रीसेलर से मिली की से ऐप चालू करें', () => _licenseDialog(context)),
+      _row(context, Icons.picture_in_picture_alt_outlined, 'तैरती पट्टी', Store.i.patti ? 'चालू है' : 'बंद है',
           () => togglePatti(context, !Store.i.patti, onChanged)),
-      _row(context, '💰', 'कमाओ (रीसेलर बनें)', 'जल्द आ रहा है', null),
-      _row(context, '🌐', 'भाषा', 'हिंदी', null),
+      _row(context, Icons.storefront_outlined, 'कमाओ (रीसेलर बनें)', 'जल्द आ रहा है', null),
+      _row(context, Icons.language_rounded, 'भाषा', 'हिंदी', null),
       const SizedBox(height: 20),
       const Center(child: Text('बोलो 1.0 · Powered by Filipra Private Limited', style: TextStyle(color: B.dim, fontSize: 12.5))),
     ]);
   }
 
-  Widget _row(BuildContext context, String ic, String t, String s, VoidCallback? onTap) => Padding(
+  Widget _row(BuildContext context, IconData ic, String t, String s, VoidCallback? onTap) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
           color: B.panel,
@@ -506,7 +527,7 @@ class ProfileTab extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: B.line)),
               child: Row(children: [
-                Text(ic, style: const TextStyle(fontSize: 24)),
+                Icon(ic, color: B.gold2, size: 24),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -563,7 +584,7 @@ class SoonScreen extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(app.icon, style: const TextStyle(fontSize: 72)),
+            Icon(iconOf(app.id), color: B.gold2, size: 72),
             const SizedBox(height: 14),
             Text(app.name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: B.txt)),
             const SizedBox(height: 6),
