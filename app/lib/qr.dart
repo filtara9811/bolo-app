@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'patti_ctl.dart';
 import 'theme.dart';
 import 'upi_edit.dart';
+import 'native.dart';
 import 'wallet.dart';
 
 /// ऐप 1: QR और पैसे — कई UPI ID, Wi-Fi/लिंक/फ़ोन QR, पैसा मिलने की आवाज़
@@ -24,6 +25,7 @@ class QrScreen extends StatefulWidget {
 class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
   Wallet w = Wallet();
   bool ready = false;
+  bool lockOn = false;
   final qrKey = GlobalKey();
   final setupKey = GlobalKey();
 
@@ -47,8 +49,10 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
 
   Future<void> _load() async {
     final nw = await Wallet.load();
+    final p = await SharedPreferences.getInstance();
     if (mounted) setState(() {
       w = nw;
+      lockOn = p.getBool('lockQr') ?? false;
       ready = true;
     });
   }
@@ -101,6 +105,7 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
       }
     });
     await w.save();
+    if (lockOn) Native.lockNotify(true, _shop);
   }
 
   Future<void> _deleteUpi(int i) async {
@@ -226,6 +231,8 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
               _addBtn('Wi-Fi / लिंक / फ़ोन QR जोड़ें', _addExtra),
               _title('पैसा मिलने की आवाज़', Icons.volume_up_outlined),
               _listenCard(),
+              _title('लॉक स्क्रीन पर QR', Icons.lock_outline_rounded),
+              _lockCard(),
             ]),
     );
   }
@@ -600,6 +607,76 @@ class _QrScreenState extends State<QrScreen> with WidgetsBindingObserver {
       ]),
     );
   }
+}
+
+extension _Lock on _QrScreenState {
+  String get _shop => w.cur?.name.isNotEmpty == true ? w.cur!.name : 'बोलो';
+
+  Future<void> _setLock(bool v) async {
+    final p = await SharedPreferences.getInstance();
+    if (v && !await Native.notifOk()) {
+      try {
+        await const AndroidIntent(
+          action: 'android.settings.APP_NOTIFICATION_SETTINGS',
+          arguments: {'android.provider.extra.APP_PACKAGE': kAppId},
+        ).launch();
+      } catch (_) {}
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('बोलो की सूचनाएँ चालू करें, फिर दोबारा यह बटन दबाएँ')));
+      }
+      return;
+    }
+    final ok = await Native.lockNotify(v, _shop);
+    await p.setBool('lockQr', v && ok);
+    // ignore: invalid_use_of_protected_member
+    setState(() => lockOn = v && ok);
+  }
+
+  Future<void> _addTile() async {
+    final r = await Native.addTile();
+    if (r == false && mounted) {
+      await showDialog(
+        context: context,
+        builder: (c) => AlertDialog(
+          backgroundColor: B.panel,
+          title: const Text('"बोलो QR" बटन ऐसे जोड़ें', style: TextStyle(color: B.gold2)),
+          content: const Text(
+            '1. स्क्रीन के ऊपर से दो बार नीचे खींचें\n2. ✏️ (Edit) दबाएँ\n3. "बोलो QR" को खींचकर ऊपर वाले बटनों में रखें\n\nअब लॉक फ़ोन पर भी नीचे खींचकर QR खोल सकते हैं।',
+            style: TextStyle(color: B.txt, height: 1.6),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('ठीक है'))],
+        ),
+      );
+    }
+  }
+
+  Widget _lockCard() => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: lockOn ? B.goldDeep : B.line)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: lockOn,
+            activeColor: B.gold,
+            onChanged: _setLock,
+            title: const Text('लॉक स्क्रीन पर "QR दिखाएँ"', style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
+            subtitle: const Text('फ़ोन खोले बिना ग्राहक को बड़ा QR दिखाएँ। लॉक पर सिर्फ़ QR खुलेगा — History और कमाई नहीं।',
+                style: TextStyle(color: B.dim, fontSize: 12.5, height: 1.4)),
+          ),
+          const SizedBox(height: 4),
+          OutlinedButton.icon(
+            onPressed: _addTile,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: B.gold,
+              side: const BorderSide(color: B.goldDeep),
+              minimumSize: const Size.fromHeight(46),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+            icon: const Icon(Icons.qr_code_2_rounded),
+            label: const Text('ऊपर वाले बटनों में "बोलो QR" जोड़ें'),
+          ),
+        ]),
+      );
 }
 
 class _MenuRow extends StatelessWidget {

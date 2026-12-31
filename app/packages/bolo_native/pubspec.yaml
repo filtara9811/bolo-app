@@ -1,0 +1,19 @@
+name: bolo_native
+description: बोलो के लिए छोटे native काम — ऐप खोलना, आइकन, लॉक स्क्रीन सूचना
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.3.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.filipra.bolo_native
+        pluginClass: BoloNativePlugin

@@ -1,0 +1,67 @@
+import 'package:flutter/services.dart';
+
+/// बोलो के native काम (ऐप + तैरती पट्टी दोनों में)
+class Native {
+  static const _c = MethodChannel('bolo/native');
+  static final Map<String, Uint8List?> _icons = {};
+
+  static Future<bool> openApp(String p) async {
+    try {
+      return await _c.invokeMethod<bool>('openApp', {'p': p}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<List<String>> installed(List<String> l) async {
+    try {
+      return (await _c.invokeListMethod<String>('installed', {'l': l})) ?? [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<List<(String, String)>> apps() async {
+    try {
+      final r = await _c.invokeListMethod<Map>('apps') ?? [];
+      return [for (final m in r) ('${m['p']}', '${m['n']}')];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<Uint8List?> icon(String p) async {
+    if (_icons.containsKey(p)) return _icons[p];
+    try {
+      final b = await _c.invokeMethod<Uint8List>('icon', {'p': p});
+      _icons[p] = b;
+      return b;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> lockNotify(bool on, String title) async {
+    try {
+      return await _c.invokeMethod<bool>('lockNotify', {'on': on, 'title': title}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> notifOk() async {
+    try {
+      return await _c.invokeMethod<bool>('notifOk') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<Object?> addTile() async {
+    try {
+      return await _c.invokeMethod('addTile');
+    } catch (_) {
+      return false;
+    }
+  }
+}

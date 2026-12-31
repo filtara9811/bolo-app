@@ -19,6 +19,8 @@ dependencies:
   android_intent_plus: ^5.2.0
   mobile_scanner: ^6.0.2
   image_picker: ^1.1.2
+  bolo_native:
+    path: packages/bolo_native
 
 dev_dependencies:
   flutter_lints: ^4.0.0

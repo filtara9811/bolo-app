@@ -109,11 +109,36 @@ jobs:
                       </intent-filter>
                   </service>
           '''
+          comp+='''
+                  <activity android:name=".LockQrActivity"
+                      android:exported="false"
+                      android:showWhenLocked="true"
+                      android:turnScreenOn="true"
+                      android:excludeFromRecents="true"
+                      android:taskAffinity="com.filipra.bolo.lock"
+                      android:launchMode="singleTask"
+                      android:theme="@style/LaunchTheme"
+                      android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+                      android:hardwareAccelerated="true"
+                      android:windowSoftInputMode="adjustResize">
+                      <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+                  </activity>
+                  <service android:name=".BoloTile" android:label="बोलो QR"
+                      android:icon="@drawable/ic_qr_tile"
+                      android:exported="true"
+                      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+                      <intent-filter>
+                          <action android:name="android.service.quicksettings.action.QS_TILE"/>
+                      </intent-filter>
+                      <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="false"/>
+                  </service>
+          '''
           s=s.replace('</application>',comp+'    </application>',1)
           q='''    <queries>
                   <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
                   <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="upi"/></intent>
                   <intent><action android:name="android.intent.action.SEND"/><data android:mimeType="image/*"/></intent>
+                  <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
                   <package android:name="com.whatsapp"/>
                   <package android:name="com.whatsapp.w4b"/>
                   <package android:name="com.google.android.youtube"/>
@@ -141,7 +166,9 @@ jobs:
         run: |
           d=$(dirname $(find android/app/src/main -name 'MainActivity.kt' | head -1))
           echo "kotlin dir: $d"
-          cp native/PayListener.kt "$d/"
+          cp native/*.kt "$d/"
+          mkdir -p android/app/src/main/res/drawable
+          cp native/res/drawable/*.xml android/app/src/main/res/drawable/
 
       - run: flutter pub get
         working-directory: app
