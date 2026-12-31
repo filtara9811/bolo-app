@@ -343,7 +343,7 @@ class _ScanPageState extends State<ScanPage> {
               }
             }
           },
-          errorBuilder: (_, e) => const Center(
+          errorBuilder: (_, e, __) => const Center(
             child: Padding(
               padding: EdgeInsets.all(24),
               child: Text('कैमरा नहीं खुला। सेटिंग में बोलो को कैमरे की अनुमति दें, या गैलरी से QR फ़ोटो चुनें।',
