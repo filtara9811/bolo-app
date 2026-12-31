@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// पट्टी के माप (dp में)। resizeOverlay dp लेता है, showOverlay px (इसलिए density से गुणा)।
 const kAppId = 'com.filipra.bolo';
 const kActivity = 'com.filipra.bolo.MainActivity';
-const kSmallW = 56, kSmallH = 72; // किनारे की पट्टी (नारंगी पट्टी जितनी)
+const kSmallW = 56, kSmallH = 84; // किनारे की पट्टी (नारंगी पट्टी जितनी)
 const kPanelW = 262; // पॉपअप, पट्टी के बगल में
 const kOpenW = kPanelW + kSmallW, kOpenH = 530; // टैप = पॉपअप + पट्टी
 const kRaniW = kPanelW + kSmallW, kRaniH = 470; // दबाकर रखें = रानी + पट्टी

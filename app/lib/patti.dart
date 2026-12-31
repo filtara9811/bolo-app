@@ -43,6 +43,8 @@ Color get _bg => _m(0xFF16130E, 0xFFFBF6EA);
 Color get _card => _m(0xFF1F1A12, 0xFFFFFFFF);
 Color get _onCard => _m(0xFFF3EAD6, 0xFF16130E); // सफ़ेद बटन का लिखा
 const _gl = Color(0xFFF0D999);
+const _hiDay = ['सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि', 'रवि'];
+const _hiMon = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुला', 'अग', 'सित', 'अक्टू', 'नव', 'दिस'];
 
 class _Patti extends StatefulWidget {
   _Patti();
@@ -224,8 +226,9 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
             boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(-2, 4))],
           ),
           child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-            Text('आज', style: TextStyle(fontSize: 8.5, color: Color(0xFFB9D8C6), height: 1.1)),
-            Text('${now.day}', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: _card, height: 1.05)),
+            Text(_hiDay[now.weekday - 1], style: TextStyle(fontSize: 8.5, color: Color(0xFFB9D8C6), height: 1.1)),
+            Text('${now.day}', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white, height: 1.05)),
+            Text(_hiMon[now.month - 1], style: TextStyle(fontSize: 8.5, color: Color(0xFFB9D8C6), height: 1.1)),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               Icon(ovApp == 'udhar' ? Icons.menu_book_outlined : Icons.qr_code_2_rounded, size: 11, color: _gl),
               SizedBox(width: 2),
@@ -347,7 +350,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
               margin: EdgeInsets.symmetric(horizontal: 2.5),
               width: i == page ? 16 : 6,
               height: 6,
-              decoration: BoxDecoration(color: i == page ? B.gold : Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(3)),
+              decoration: BoxDecoration(color: i == page ? B.gold : _edge, borderRadius: BorderRadius.circular(3)),
             ),
         ]),
       ],
@@ -518,7 +521,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                         opacity: ready ? 1 : 0.45,
                         child: Container(
                           decoration: BoxDecoration(
-                            color: on ? Color(0xFFFFF8E6) : _card,
+                            color: on ? _m(0xFF2E2719, 0xFFFFF8E6) : _card,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(color: on ? B.goldDeep : _edge, width: on ? 1.6 : 1),
                           ),
@@ -576,7 +579,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
       SizedBox(height: 8),
       Container(
         padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(color: Color(0xFFF6EFDF), borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
+        decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -598,7 +601,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
           child: Container(
             margin: EdgeInsets.only(top: 6),
             padding: EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-            decoration: BoxDecoration(color: Color(0xFFE8F5EC), borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: _m(0xFF132A1C, 0xFFE8F5EC), borderRadius: BorderRadius.circular(10)),
             child: Row(children: [
               Icon(Icons.call_received_rounded, size: 14, color: _green),
               SizedBox(width: 5),
@@ -622,7 +625,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                     onTap: () => _openApp('udhar'),
                     child: Container(
                       padding: EdgeInsets.symmetric(vertical: 7),
-                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _edge))),
                       child: Row(children: [
                         Container(
                           width: 26,
@@ -684,7 +687,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         child: Container(
           margin: EdgeInsets.only(top: 7),
           padding: EdgeInsets.fromLTRB(9, 6, 6, 6),
-          decoration: BoxDecoration(color: Color(0xFFF6EFDF), borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
+          decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
           child: Row(children: [
             Icon(Icons.account_balance_wallet_outlined, size: 17, color: Color(0xFF8A6A22)),
             SizedBox(width: 8),
@@ -812,7 +815,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                 padding: EdgeInsets.fromLTRB(12, 8, 12, 12),
                 decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(2)))),
+                  Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: _edge, borderRadius: BorderRadius.circular(2)))),
                   SizedBox(height: 10),
                   ...children,
                 ]),
@@ -1021,7 +1024,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
 
   Widget _txRow(PayTx x) => Container(
         padding: EdgeInsets.symmetric(vertical: 7),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _edge))),
         child: Row(children: [
           Container(
             width: 30,
@@ -1147,7 +1150,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
                 color: Colors.transparent,
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Center(
-                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Color(0xFFD8CCB2), borderRadius: BorderRadius.circular(2))),
+                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: _edge, borderRadius: BorderRadius.circular(2))),
                   ),
                   SizedBox(height: 10),
                   Text('किस UPI ID पर पैसा लें?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
@@ -1216,7 +1219,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         },
         child: Container(
           padding: EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEEE3CB)))),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _edge))),
           child: Row(children: [
             UpiBadge(u, size: 30),
             SizedBox(width: 9),
