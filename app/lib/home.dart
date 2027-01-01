@@ -9,6 +9,7 @@ import 'backup.dart';
 import 'pin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
+import 'cloud_backup.dart';
 import 'holder.dart';
 import 'keep_alive.dart';
 import 'khata_data.dart';
@@ -579,7 +580,7 @@ class ProfileTab extends StatelessWidget {
       SizedBox(height: 14),
       const SettingsCard(),
       _row(context, Icons.cloud_upload_outlined, 'बैकअप और डेटा', 'Google Drive बैकअप, फ़ाइल बनाएँ, वापस लाएँ',
-          () => Navigator.push(context, MaterialPageRoute(builder: (_) => BackupScreen()))),
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CloudScreen()))),
       _row(context, Icons.battery_charging_full_rounded, 'बोलो को चालू रखें', 'याद और पैसे की आवाज़ कभी न रुके',
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeepAliveScreen()))),
       _row(context, Icons.key_outlined, 'लाइसेंस की डालें', 'रीसेलर से मिली की से ऐप चालू करें', () => _licenseDialog(context)),

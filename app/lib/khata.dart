@@ -16,6 +16,7 @@ import 'lang.dart';
 import 'khata_more.dart';
 import 'native.dart';
 import 'theme.dart';
+import 'cloud_backup.dart';
 import 'wallet.dart';
 
 // ───── रंग (डार्क/लाइट) ─────
@@ -328,7 +329,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
           IconButton(
             tooltip: L('बैकअप', 'Backup'),
             icon: Icon(Icons.cloud_upload_outlined, color: B.gold2),
-            onPressed: () => openSheet(context, const BackupScreen()),
+            onPressed: () => openSheet(context, const CloudScreen()),
           ),
         ],
       ),

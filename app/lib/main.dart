@@ -10,20 +10,24 @@ import 'patti.dart';
 import 'patti_ctl.dart';
 import 'theme.dart';
 import 'khata_data.dart';
+import 'cloud_backup.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.i.load();
   final p = await SharedPreferences.getInstance();
   ThemeCtl.apply(p.getString('themeMode') ?? 'dark');
-  runApp(BoloApp());
+  final offer = await shouldOfferRestore();
+  runApp(BoloApp(offer: offer));
+  if (!offer) Cloud.autoIfDue();
   _refreshLock();
   WidgetsBinding.instance.addPostFrameCallback((_) => saveScreen());
   Khata.load().then((k) => k.syncReminders()); // फ़ोन रीस्टार्ट के बाद भी याद फिर से तय
 }
 
 class BoloApp extends StatelessWidget {
-  const BoloApp({super.key});
+  final bool offer;
+  const BoloApp({super.key, this.offer = false});
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
@@ -40,11 +44,24 @@ class BoloApp extends StatelessWidget {
           title: 'बोलो',
           debugShowCheckedModeBanner: false,
           theme: boloTheme(),
-          home: HomeShell(),
+          home: offer ? const _Gate() : HomeShell(),
         );
       },
     );
   }
+}
+
+/// पहली बार: पुराना हिसाब वापस लाने का मौका
+class _Gate extends StatefulWidget {
+  const _Gate();
+  @override
+  State<_Gate> createState() => _GateState();
+}
+
+class _GateState extends State<_Gate> {
+  bool done = false;
+  @override
+  Widget build(BuildContext context) => done ? HomeShell() : RestoreOffer(onDone: () => setState(() => done = true));
 }
 
 /// तैरती पट्टी का अलग इंजन (flutter_overlay_window इसे चलाता है)
