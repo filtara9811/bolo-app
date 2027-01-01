@@ -1038,3 +1038,109 @@ Future<void> sendFromLaunch(BuildContext? context, String key) async {
   final r = c.rems.where((x) => (x['t'] as num).toInt() == t).firstOrNull;
   await sendReminder(context, k, c, r);
 }
+
+// ═════════════ पुराने बाकी — सबको एक साथ याद ═════════════
+class BulkRemind extends StatefulWidget {
+  final Khata k;
+  const BulkRemind({super.key, required this.k});
+  @override
+  State<BulkRemind> createState() => _BulkRemindState();
+}
+
+class _BulkRemindState extends State<BulkRemind> {
+  int days = 30;
+  int after = 1; // कितने दिन बाद याद
+  int hour = 10;
+  final off = <String>{}; // जिन्हें हटाया
+
+  List<KCustomer> get match {
+    final cut = DateTime.now().subtract(Duration(days: days)).millisecondsSinceEpoch;
+    return widget.k.list.where((c) => !c.supplier && c.bal > 0 && c.last < cut).toList()..sort((a, b) => b.bal.compareTo(a.bal));
+  }
+
+  Widget _chips<T>(List<(T, String)> o, T cur, void Function(T) on) => Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final x in o)
+          ChoiceChip(
+            label: Text(x.$2),
+            selected: cur == x.$1,
+            showCheckmark: false,
+            selectedColor: B.gold,
+            backgroundColor: B.panel2,
+            labelStyle: TextStyle(color: cur == x.$1 ? B.onGold : B.txt, fontWeight: FontWeight.w600),
+            onSelected: (_) => setState(() => on(x.$1)),
+          ),
+      ]);
+
+  Future<void> _save() async {
+    final n = DateTime.now();
+    final at = DateTime(n.year, n.month, n.day + after, hour).millisecondsSinceEpoch;
+    var cnt = 0;
+    for (final c in match) {
+      if (off.contains(c.id)) continue;
+      c.rems.removeWhere((r) => (r['t'] as num).toInt() == at);
+      c.rems.add({'t': at, 'm': ''});
+      cnt++;
+    }
+    await widget.k.save();
+    if (!mounted) return;
+    Navigator.pop(context, cnt);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = match;
+    final on = m.where((c) => !off.contains(c.id)).toList();
+    final sum = on.fold<double>(0, (a, c) => a + c.bal);
+    return Scaffold(
+      backgroundColor: B.ink,
+      body: Column(children: [
+        _head(context, L('🔔 सबको एक साथ याद', '🔔 Remind everyone'), sub: L('जिनका बाकी पुराना हो गया', 'Whose dues are old')),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 12), children: [
+            Text(L('कितने दिन से कोई लेन-देन नहीं?', 'No entry for how many days?'), style: TextStyle(color: B.dim, fontSize: 12.5)),
+            const SizedBox(height: 6),
+            _chips<int>([(7, L('7 दिन', '7 days')), (15, L('15 दिन', '15 days')), (30, L('30 दिन', '30 days')), (60, L('60 दिन', '60 days'))], days, (v) => days = v),
+            const SizedBox(height: 12),
+            Text(L('कब याद दिलाएँ?', 'When to remind?'), style: TextStyle(color: B.dim, fontSize: 12.5)),
+            const SizedBox(height: 6),
+            _chips<int>([(0, L('आज', 'Today')), (1, L('कल', 'Yesterday')), (3, L('3 दिन बाद', 'After 3 days')), (7, L('7 दिन बाद', 'After 7 days'))], after, (v) => after = v),
+            const SizedBox(height: 6),
+            _chips<int>([(10, L('सुबह 10', '10 AM')), (13, L('दोपहर 1', '1 PM')), (18, L('शाम 6', '6 PM')), (20, L('रात 8', '8 PM'))], hour, (v) => hour = v),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.goldDeep)),
+              child: Text(m.isEmpty ? L('ऐसा कोई ग्राहक नहीं ✓', 'No such customer ✓') : '${on.length} ग्राहक · कुल ${rs(sum)} बाकी', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800)),
+            ),
+            for (final c in m)
+              CheckboxListTile(
+                value: !off.contains(c.id),
+                onChanged: (v) => setState(() => v == true ? off.remove(c.id) : off.add(c.id)),
+                activeColor: B.gold,
+                checkColor: B.onGold,
+                contentPadding: EdgeInsets.zero,
+                title: Text(c.name, style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
+                subtitle: Text('आख़िरी लेन-देन ${_dsy(DateTime.fromMillisecondsSinceEpoch(c.last))}', style: TextStyle(color: B.dim, fontSize: 11.5)),
+                secondary: Text(rs(c.bal), style: TextStyle(color: _red, fontWeight: FontWeight.w800)),
+              ),
+          ]),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton(
+                onPressed: on.isEmpty ? null : _save,
+                style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                child: Text('✓ ${on.length} को याद लगाएँ', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
