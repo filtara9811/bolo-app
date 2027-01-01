@@ -1061,6 +1061,27 @@ class _PopKhataState extends State<_PopKhata> {
             ]),
           ),
         ),
+        if (PendingFiles.map.containsKey(x.id))
+          GestureDetector(
+            onTap: () async {
+              final res = await sendPendingFiles(null, x.id);
+              if (res.startsWith('ok')) {
+                widget.onClose();
+              } else {
+                _say('फ़ाइलें नहीं गईं: ${res.substring(4)}');
+              }
+              setState(() {});
+            },
+            child: Container(
+              margin: EdgeInsets.only(right: 5),
+              padding: EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+              decoration: BoxDecoration(color: Color(0xFF2E5FA8), borderRadius: BorderRadius.circular(10)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.attach_file_rounded, size: 13, color: Colors.white),
+                Text('${PendingFiles.map[x.id]!.$2.length}', style: TextStyle(fontSize: 11.5, color: Colors.white, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+          ),
         if (kind != 'soon')
           GestureDetector(
             onTap: () async {

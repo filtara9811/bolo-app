@@ -153,11 +153,12 @@ class Native {
   }
 
   /// सीधे ग्राहक की WhatsApp चैट — फ़ाइलें + संदेश लगे हुए (भेजें आप दबाएँ)
-  static Future<bool> shareWa(String phone, String text, List<String> paths, {String pkg = 'com.whatsapp'}) async {
+  /// लौटाता है "ok:N" (N फ़ाइलें लगीं) या "err:कारण"
+  static Future<String> shareWa(String phone, String text, List<String> paths, {String pkg = 'com.whatsapp'}) async {
     try {
-      return await _c.invokeMethod<bool>('shareWa', {'phone': phone, 'text': text, 'paths': paths, 'pkg': pkg}) ?? false;
-    } catch (_) {
-      return false;
+      return await _c.invokeMethod<String>('shareWa', {'phone': phone, 'text': text, 'paths': paths, 'pkg': pkg}) ?? 'err:null';
+    } catch (e) {
+      return 'err:$e';
     }
   }
 

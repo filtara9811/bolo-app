@@ -345,11 +345,33 @@ class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activit
                 try {
                     val auth = ctx.packageName + ".bolofiles"
                     val uris = ArrayList<Uri>()
-                    for (p in paths) uris.add(androidx.core.content.FileProvider.getUriForFile(ctx, auth, java.io.File(p)))
+                    for (p in paths) {
+                        val f = java.io.File(p)
+                        if (f.exists() && f.length() > 0) uris.add(androidx.core.content.FileProvider.getUriForFile(ctx, auth, f))
+                    }
+                    fun mime(p: String): String {
+                        val x = p.lowercase()
+                        return when {
+                            x.endsWith(".png") -> "image/png"
+                            x.endsWith(".jpg") || x.endsWith(".jpeg") -> "image/jpeg"
+                            x.endsWith(".webp") -> "image/webp"
+                            x.endsWith(".pdf") -> "application/pdf"
+                            x.endsWith(".mp4") -> "video/mp4"
+                            x.endsWith(".m4a") || x.endsWith(".aac") -> "audio/mp4"
+                            x.endsWith(".wav") -> "audio/wav"
+                            x.endsWith(".mp3") -> "audio/mpeg"
+                            else -> "*/*"
+                        }
+                    }
                     val i = if (uris.size <= 1) Intent(Intent.ACTION_SEND) else Intent(Intent.ACTION_SEND_MULTIPLE)
-                    val allImg = paths.isNotEmpty() && paths.all { it.lowercase().matches(Regex(".*\\.(png|jpe?g|webp)$")) }
-                    i.type = if (paths.isEmpty()) "text/plain" else if (allImg) "image/*" else "*/*"
-                    i.putExtra(Intent.EXTRA_TEXT, text)
+                    val types = paths.map { mime(it) }.distinct()
+                    i.type = when {
+                        uris.isEmpty() -> "text/plain"
+                        types.size == 1 -> types[0]
+                        types.all { it.startsWith("image/") } -> "image/*"
+                        else -> "*/*"
+                    }
+                    if (text.isNotEmpty()) i.putExtra(Intent.EXTRA_TEXT, text)
                     if (uris.size == 1) i.putExtra(Intent.EXTRA_STREAM, uris[0])
                     if (uris.size > 1) i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                     if (uris.isNotEmpty()) {
@@ -360,9 +382,10 @@ class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activit
                     if (phone.isNotEmpty()) i.putExtra("jid", "$phone@s.whatsapp.net")
                     i.setPackage(pkg)
                     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    for (u in uris) { try { ctx.grantUriPermission(pkg, u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) {} }
                     ctx.startActivity(i)
-                    result.success(true)
-                } catch (e: Exception) { result.success(false) }
+                    result.success("ok:${uris.size}")
+                } catch (e: Exception) { result.success("err:${e.javaClass.simpleName}: ${e.message}") }
             }
             // लिखा हुआ पढ़कर सुनाएँ (फ़ोन की हिंदी आवाज़)
             "tts" -> {

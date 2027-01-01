@@ -1045,64 +1045,80 @@ Future<File?> qrPng(KCustomer c) async {
   return f;
 }
 
-/// याद भेजें: संदेश + फ़ाइलें → सीधे ग्राहक की WhatsApp चैट (भेजें आप दबाएँ)
+/// फ़ाइलें जो संदेश के बाद जानी बाकी हैं (ग्राहक id → फ़ाइलें)
+class PendingFiles {
+  static final map = <String, (String phone, List<String> paths, String name)>{};
+  static String err = '';
+}
+
+Future<String> _waPkg(BuildContext? context) async {
+  final apps = await Native.waApps();
+  if (apps.isEmpty) return '';
+  final p = await SharedPreferences.getInstance();
+  var pkg = p.getString('waPkg') ?? '';
+  if (!apps.contains(pkg)) pkg = '';
+  if (pkg.isEmpty && apps.length > 1 && context != null && context.mounted) {
+    pkg = await showDialog<String>(
+          context: context,
+          builder: (d) => SimpleDialog(
+            backgroundColor: B.panel,
+            title: Text('किससे भेजें?', style: TextStyle(color: B.gold2)),
+            children: [
+              SimpleDialogOption(onPressed: () => Navigator.pop(d, 'com.whatsapp'), child: Text('WhatsApp', style: TextStyle(color: B.txt, fontSize: 16))),
+              SimpleDialogOption(onPressed: () => Navigator.pop(d, 'com.whatsapp.w4b'), child: Text('WhatsApp Business', style: TextStyle(color: B.txt, fontSize: 16))),
+            ],
+          ),
+        ) ??
+        '';
+    if (pkg.isNotEmpty) await p.setString('waPkg', pkg);
+  }
+  return pkg.isEmpty ? apps.first : pkg;
+}
+
+/// याद भेजें — पहले संदेश (WhatsApp में), फिर वापस आने पर फ़ाइलें उसी चैट में नीचे
 Future<bool> sendReminder(BuildContext? context, Khata k, KCustomer c, Map<String, dynamic>? r) async {
   final w = await Wallet.load();
   final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
   final msg = '${r?['m'] ?? ''}'.isEmpty ? Khata.defaultMsg(c, shop, w.cur?.upi ?? '') : '${r!['m']}';
   final att = [for (final a in ((r?['a'] as List?) ?? [])) Map<String, dynamic>.from(a as Map)];
   if (r?['v'] == true) att.add({'k': 'voice'}); // संदेश की आवाज़ भी
-  var ok = false;
-  if (att.isEmpty) {
-    ok = await Native.view(Khata.waLink(c, msg));
-  } else {
+  final ph0 = c.phone.replaceAll(RegExp(r'\D'), '');
+  final ph = ph0.length == 10 ? '91$ph0' : ph0;
+  // फ़ाइलें पहले तैयार
+  final paths = <String>[];
+  final fails = <String>[];
+  if (att.isNotEmpty) {
     final tmp = Directory('${(await getTemporaryDirectory()).path}/remshare');
     if (await tmp.exists()) await tmp.delete(recursive: true);
     await tmp.create(recursive: true);
-    final paths = <String>[];
     for (final a in att) {
       try {
         File? f;
         if (a['k'] == 'qr') f = await qrPng(c);
         if (a['k'] == 'pdf') f = await statementPdf(c);
         if (a['k'] == 'voice') {
-          final p = await Native.ttsFile(msg.replaceAll('*', ''), '${(await getTemporaryDirectory()).path}/संदेश_${c.id}.wav');
+          final p = await Native.ttsFile(msg.replaceAll('*', ''), '${tmp.path}/voice_${DateTime.now().millisecondsSinceEpoch}.wav').timeout(const Duration(seconds: 25), onTimeout: () => null);
           if (p != null) f = File(p);
         }
         if (a['p'] != null && File('${a['p']}').existsSync()) f = File('${a['p']}');
-        if (f == null) continue;
-        final dst = '${tmp.path}/${paths.length + 1}_${f.uri.pathSegments.last}';
-        await f.copy(dst);
+        if (f == null || !f.existsSync() || f.lengthSync() == 0) {
+          fails.add('${a['k']}');
+          continue;
+        }
+        final ext = f.path.split('.').last;
+        final dst = '${tmp.path}/${paths.length + 1}_${a['k']}.$ext';
+        if (f.path != dst) await f.copy(dst);
         paths.add(dst);
-      } catch (_) {}
-    }
-    final apps = await Native.waApps();
-    if (apps.isEmpty) {
-      ok = await Native.view(Khata.waLink(c, msg));
-    } else {
-      final p = await SharedPreferences.getInstance();
-      var pkg = p.getString('waPkg') ?? '';
-      if (!apps.contains(pkg)) pkg = '';
-      if (pkg.isEmpty && apps.length > 1 && context != null && context.mounted) {
-        pkg = await showDialog<String>(
-              context: context,
-              builder: (d) => SimpleDialog(
-                backgroundColor: B.panel,
-                title: Text('किससे भेजें?', style: TextStyle(color: B.gold2)),
-                children: [
-                  SimpleDialogOption(onPressed: () => Navigator.pop(d, 'com.whatsapp'), child: Text('WhatsApp', style: TextStyle(color: B.txt, fontSize: 16))),
-                  SimpleDialogOption(onPressed: () => Navigator.pop(d, 'com.whatsapp.w4b'), child: Text('WhatsApp Business', style: TextStyle(color: B.txt, fontSize: 16))),
-                ],
-              ),
-            ) ??
-            '';
-        if (pkg.isNotEmpty) await p.setString('waPkg', pkg);
+      } catch (e) {
+        fails.add('${a['k']}');
       }
-      if (pkg.isEmpty) pkg = apps.first;
-      final ph = c.phone.replaceAll(RegExp(r'\D'), '');
-      ok = await Native.shareWa(ph.length == 10 ? '91$ph' : ph, msg, paths, pkg: pkg);
     }
   }
+  PendingFiles.err = fails.isEmpty ? '' : fails.join(', ');
+  // 1) संदेश
+  final ok = await Native.view(Khata.waLink(c, msg));
+  // 2) फ़ाइलें — वापस आने पर
+  if (ok && paths.isNotEmpty) PendingFiles.map[c.id] = (ph, paths, c.name);
   if (ok) {
     final now = DateTime.now().millisecondsSinceEpoch;
     c.remind = now;
@@ -1114,6 +1130,58 @@ Future<bool> sendReminder(BuildContext? context, Khata k, KCustomer c, Map<Strin
     await k.save();
   }
   return ok;
+}
+
+/// बाकी फ़ाइलें भेजें → "ok:N" / "err:…"
+Future<String> sendPendingFiles(BuildContext? context, String cid) async {
+  final p = PendingFiles.map[cid];
+  if (p == null) return 'err:कोई फ़ाइल बाकी नहीं';
+  final pkg = await _waPkg(context);
+  if (pkg.isEmpty) {
+    await Share.shareXFiles([for (final x in p.$2) XFile(x)]);
+    PendingFiles.map.remove(cid);
+    return 'ok:${p.$2.length}';
+  }
+  final r = await Native.shareWa(p.$1, '', p.$2, pkg: pkg);
+  if (r.startsWith('ok')) PendingFiles.map.remove(cid);
+  return r;
+}
+
+/// ऐप में वापस आए — फ़ाइलें बाकी हों तो पूछें
+Future<void> offerPendingFiles(BuildContext context) async {
+  if (PendingFiles.map.isEmpty) return;
+  final e = PendingFiles.map.entries.first;
+  final n = e.value.$2.length;
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      backgroundColor: B.panel,
+      title: Text('✓ संदेश चला गया?', style: TextStyle(color: B.gold2)),
+      content: Text('अब ${e.value.$3} को $n फ़ाइलें भेजें (QR, हिसाब, आवाज़…) — उसी चैट में संदेश के नीचे जाएँगी।${PendingFiles.err.isNotEmpty ? '\n\n⚠ ये नहीं बनीं: ${PendingFiles.err}' : ''}',
+          style: TextStyle(color: B.txt, height: 1.5)),
+      actions: [
+        TextButton(
+            onPressed: () {
+              PendingFiles.map.remove(e.key);
+              Navigator.pop(d, false);
+            },
+            child: Text('रहने दें', style: TextStyle(color: B.dim))),
+        FilledButton.icon(
+          onPressed: () => Navigator.pop(d, true),
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1F8A4C)),
+          icon: const Icon(Icons.attach_file_rounded, size: 18),
+          label: Text('$n फ़ाइलें भेजें'),
+        ),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return;
+  final r = await sendPendingFiles(context, e.key);
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content: Text(r.startsWith('ok') ? '✓ ${r.substring(3)} फ़ाइलें WhatsApp में लग गईं — ➤ दबाएँ' : 'फ़ाइलें नहीं गईं: ${r.substring(4)}'),
+    duration: const Duration(seconds: 5),
+  ));
 }
 
 /// सूचना से आया "cid|समय" → वो याद भेजें
