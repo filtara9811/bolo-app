@@ -839,7 +839,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                 Expanded(child: Text('$sub$promise', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: B.dim, fontSize: 12))),
               ]),
               if (c.upcoming.isNotEmpty)
-                Text('🔔 याद: ${c.upcoming.take(3).map((r) => _d(DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt()))).join(', ')}',
+                Text('🔔 ${L('याद', 'Reminder')}: ${c.upcoming.take(3).map((r) => _d(DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt()))).join(', ')}${c.sent.isNotEmpty ? ' · ✓ ${c.sent.length} ${L('भेजी', 'sent')}' : ''}',
                     style: TextStyle(color: c.remToday ? B.gold : B.gold2, fontSize: 11.5, fontWeight: c.remToday ? FontWeight.w700 : FontWeight.w500)),
             ]),
           ),
@@ -1248,7 +1248,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                               Text(b >= 0 ? L('कुल बाकी (लेने हैं)', 'Total due (to get)') : L('कुल (देने हैं)', 'Total (to give)'), style: TextStyle(color: B.dim, fontSize: 11.5)),
                               Text(rs(b.abs()), style: TextStyle(color: b > 0 ? _red : (b < 0 ? _green : B.dim), fontSize: 21, fontWeight: FontWeight.w800)),
                               if (c.upcoming.isNotEmpty)
-                                Text('🔔 याद: ${c.upcoming.take(3).map((r) => _d(DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt()))).join(', ')}', style: TextStyle(color: B.gold2, fontSize: 11))
+                                Text('🔔 ${L('याद', 'Reminder')}: ${c.upcoming.take(3).map((r) => _d(DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt()))).join(', ')}${c.sent.isNotEmpty ? ' · ✓ ${c.sent.length} ${L('भेजी', 'sent')}' : ''}', style: TextStyle(color: B.gold2, fontSize: 11))
                               else if (c.promise > 0 && b > 0)
                                 Text('वादा: ${_d(DateTime.fromMillisecondsSinceEpoch(c.promise))}', style: TextStyle(color: B.gold2, fontSize: 11)),
                             ]),

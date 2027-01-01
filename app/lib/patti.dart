@@ -90,6 +90,22 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     } catch (_) {}
   }
 
+  /// पट्टी की 🔔 → सीधे "याद और सूचनाएँ"
+  Future<void> _openRems() async {
+    _PopKhataState.startRems = true;
+    if (ovApp != 'udhar') {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('ovApp', 'udhar');
+      setState(() => ovApp = 'udhar');
+    }
+    if (mode == _M.open) {
+      _PopKhataState.startRems = false;
+      (_khKey.currentState as _PopKhataState?)?.showRems();
+    } else {
+      await _size(_M.open);
+    }
+  }
+
   /// कीबोर्ड आए तो पॉपअप ऊपर खिसके
   Future<void> _kb(bool up) async {
     if (mode != _M.open) return;
@@ -282,17 +298,24 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
               child: Text('बोलो', textAlign: TextAlign.center, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: B.onGold)),
             ),
            ])),
-            if (kh.todayRem.isNotEmpty)
+            if (kh.todayRem.isNotEmpty || kh.pending.isNotEmpty)
               Positioned(
-                left: 3,
-                top: 3,
-                child: Container(
+                left: 0,
+                top: 0,
+                child: GestureDetector(
+                 behavior: HitTestBehavior.opaque,
+                 onTap: _openRems,
+                 child: Padding(
+                  padding: EdgeInsets.all(3),
+                  child: Container(
                   padding: EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                   decoration: BoxDecoration(color: B.gold, borderRadius: BorderRadius.circular(8)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.notifications_rounded, size: 9, color: B.onGold),
-                    Text('${kh.todayRem.length}', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: B.onGold)),
+                    Text('${kh.todayRem.length + kh.pending.length}', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: B.onGold)),
                   ]),
+                ),
+                 ),
                 ),
               ),
           ]),

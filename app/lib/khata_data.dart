@@ -58,6 +58,7 @@ class KCustomer {
   Map<String, String> x; // firm, phone2, email, addr, gst
   double limit; // उधार सीमा (0 = नहीं)
   bool pin = false, watch = false; // ऊपर टिका · नज़र में
+  List<int> sent = []; // कब-कब याद भेजी
   String flag = '', badge = ''; // झंडा: r/y/g · बैज: vip/bad/stop
   KCustomer(this.id, this.name, this.phone,
       {this.cat = 'c', List<String>? alias, this.promise = 0, this.remind = 0, List<KEntry>? entries, List<Map<String, dynamic>>? rems, Map<String, String>? x, this.limit = 0})
@@ -73,13 +74,24 @@ class KCustomer {
     return rems.where((r) => (r['t'] as num).toInt() >= today).toList()..sort((a, b) => (a['t'] as num).compareTo(b['t'] as num));
   }
 
-  bool get remToday {
+  /// आज की याद (भेजी हो या नहीं)
+  Map<String, dynamic>? get todayRemMap {
     final n = DateTime.now();
-    return rems.any((r) {
+    for (final r in rems) {
       final d = DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt());
-      return d.year == n.year && d.month == n.month && d.day == n.day;
-    });
+      if (d.year == n.year && d.month == n.month && d.day == n.day) return r;
+    }
+    return null;
   }
+
+  /// आज भेजनी बाकी है
+  bool get remToday {
+    final r = todayRemMap;
+    return r != null && r['sent'] == null;
+  }
+
+  /// आज भेज दी
+  bool get remSentToday => todayRemMap?['sent'] != null;
 
   bool get supplier => cat == 's';
   List<KEntry> get live => entries.where((e) => !e.del).toList();
@@ -116,6 +128,7 @@ class KCustomer {
         if (watch) 'wt': true,
         if (flag.isNotEmpty) 'fl': flag,
         if (badge.isNotEmpty) 'bg': badge,
+        if (sent.isNotEmpty) 'sn': sent,
       };
   static KCustomer from(Map m) => KCustomer(
         '${m['id']}',
@@ -136,7 +149,8 @@ class KCustomer {
         ..pin = m['pin'] == true
         ..watch = m['wt'] == true
         ..flag = '${m['fl'] ?? ''}'
-        ..badge = '${m['bg'] ?? ''}';
+        ..badge = '${m['bg'] ?? ''}'
+        ..sent = [for (final x in (m['sn'] as List? ?? [])) (x as num).toInt()];
 }
 
 /// UPI से आया पैसा जो अभी किसी खाते से नहीं जुड़ा
@@ -264,6 +278,7 @@ class Khata {
 
   /// आज जिन्हें याद दिलाना है
   List<KCustomer> get todayRem => list.where((c) => c.remToday).toList();
+  List<KCustomer> get todaySent => list.where((c) => c.remSentToday).toList();
 
   /// UPI से आए नए पैसे: नाम मिले तो अपने आप "पैसा मिला", नहीं तो "किसका है?" में
   Future<void> _settle() async {

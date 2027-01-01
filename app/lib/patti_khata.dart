@@ -44,9 +44,23 @@ class _PopKhataState extends State<_PopKhata> {
   KPending? pick;
   final searchC = TextEditingController();
 
+  static bool startRems = false; // पट्टी की 🔔 से खुला
+
+  void showRems() {
+    back
+      ..clear()
+      ..add(_KP.list);
+    setState(() => pg = _KP.rems);
+  }
+
   @override
   void initState() {
     super.initState();
+    if (startRems) {
+      startRems = false;
+      back.add(_KP.list);
+      pg = _KP.rems;
+    }
     _load();
     _tick = Timer.periodic(Duration(seconds: 5), (_) {
       if (pg == _KP.list && !searching) _load();
@@ -445,7 +459,7 @@ class _PopKhataState extends State<_PopKhata> {
     final b = x.bal;
     final le = x.lastEntry;
     final sub = x.upcoming.isNotEmpty
-        ? '🔔 ${x.upcoming.take(2).map((r) => _dm(DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt()))).join(', ')}'
+        ? '🔔 ${x.upcoming.take(2).map((r) => _dm(DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt()))).join(', ')}${x.sent.isNotEmpty ? ' · ✓ ${x.sent.length} भेजी' : ''}'
         : le == null
             ? 'जोड़ा'
             : '${rs(le.a)} ${le.k == 'u' ? x.uShort : x.mLabel} · ${_dm(le.billTime)}';
@@ -970,30 +984,70 @@ class _PopKhataState extends State<_PopKhata> {
   // ───── 6. आज की याद ─────
   Widget _rems() {
     final today = k.todayRem;
-    final soon = k.list.where((x) => x.upcoming.isNotEmpty && !x.remToday).toList();
+    final sent = k.todaySent;
+    final soon = k.list.where((x) => x.upcoming.isNotEmpty && x.todayRemMap == null).toList();
+    Widget head(String t, Color c) => Padding(padding: EdgeInsets.only(top: 10, bottom: 2), child: Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c)));
     return Column(children: [
-      _top(title: '🔔 याद दिलाना है', sub: 'एक टैप — WhatsApp पर संदेश तैयार'),
+      _top(title: '🔔 याद और सूचनाएँ', sub: 'भेजें दबाएँ — WhatsApp पर सब तैयार'),
       Expanded(
         child: ListView(padding: EdgeInsets.zero, children: [
-          if (today.isNotEmpty) Text('आज', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: B.gold2)),
-          for (final x in today) _remRow(x, true),
-          if (soon.isNotEmpty) Padding(padding: EdgeInsets.only(top: 10), child: Text('आगे', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _muted))),
-          for (final x in soon) _remRow(x, false),
-          if (today.isEmpty && soon.isEmpty) Padding(padding: EdgeInsets.only(top: 40), child: Center(child: Text('कोई याद नहीं लगी', style: TextStyle(color: _muted, fontSize: 12)))),
+          if (k.pending.isNotEmpty)
+            GestureDetector(
+              onTap: () => _go(_KP.pend),
+              child: Container(
+                margin: EdgeInsets.only(bottom: 4),
+                padding: EdgeInsets.all(10),
+                decoration: BoxDecoration(color: _m(0xFF132A1C, 0xFFE8F5EC), borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  Icon(Icons.call_received_rounded, size: 16, color: _green),
+                  SizedBox(width: 6),
+                  Expanded(child: Text('${k.pending.length} भुगतान आए — किसके खाते में?', style: TextStyle(fontSize: 12, color: _green, fontWeight: FontWeight.w700))),
+                  Icon(Icons.chevron_right_rounded, size: 18, color: _green),
+                ]),
+              ),
+            ),
+          if (today.isNotEmpty) head('आज भेजनी है · ${today.length}', B.gold2),
+          for (final x in today) _remRow(x, 'today'),
+          if (sent.isNotEmpty) head('✓ आज भेज दी · ${sent.length}', _green),
+          for (final x in sent) _remRow(x, 'sent'),
+          if (soon.isNotEmpty) head('आगे की याद · ${soon.length}', _muted),
+          for (final x in soon) _remRow(x, 'soon'),
+          if (today.isEmpty && sent.isEmpty && soon.isEmpty && k.pending.isEmpty)
+            Padding(padding: EdgeInsets.only(top: 40), child: Center(child: Text('कोई याद या सूचना नहीं', style: TextStyle(color: _muted, fontSize: 12)))),
         ]),
       ),
     ]);
   }
 
-  Widget _remRow(KCustomer x, bool now) {
-    final r = x.upcoming.first;
+  Widget _remRow(KCustomer x, String kind) {
+    final r = kind == 'soon' ? x.upcoming.first : (x.todayRemMap ?? x.upcoming.first);
     final t = DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt());
+    final att = ((r['a'] as List?) ?? []).length + (r['v'] == true ? 1 : 0);
+    final sentAt = r['sent'] == null ? null : DateTime.fromMillisecondsSinceEpoch((r['sent'] as num).toInt());
+    final line = [
+      rs(x.bal.abs()),
+      kind == 'soon' ? _dm(t) : hhmm(t),
+      if (att > 0) '📎 $att',
+      if (x.sent.isNotEmpty) 'कुल ${x.sent.length} बार भेजी',
+    ].join(' · ');
     return Container(
       padding: EdgeInsets.symmetric(vertical: 7),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _edge))),
       child: Row(children: [
-        _ava(x.name, s: 30),
-        SizedBox(width: 8),
+        Stack(clipBehavior: Clip.none, children: [
+          _ava(x.name, s: 32),
+          if (x.sent.isNotEmpty)
+            Positioned(
+              right: -4,
+              bottom: -3,
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                decoration: BoxDecoration(color: _green, borderRadius: BorderRadius.circular(8), border: Border.all(color: _bg, width: 1.5)),
+                child: Text('${x.sent.length}', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900)),
+              ),
+            ),
+        ]),
+        SizedBox(width: 9),
         Expanded(
           child: GestureDetector(
             onTap: () {
@@ -1002,24 +1056,50 @@ class _PopKhataState extends State<_PopKhata> {
             },
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(x.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
-              Text('${rs(x.bal.abs())} · ${now ? hhmm(t) : _dm(t)}', style: TextStyle(fontSize: 10.5, color: _muted)),
+              Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: _muted)),
+              if (sentAt != null) Text('✓ भेजी ${hhmm(sentAt)}', style: TextStyle(fontSize: 10, color: _green, fontWeight: FontWeight.w700)),
             ]),
           ),
         ),
-        GestureDetector(
-          onTap: () async {
-            final ok = await sendReminder(null, k, x, Map<String, dynamic>.from(r));
-            if (ok) widget.onClose();
-          },
-          child: Container(
-            padding: EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-            decoration: BoxDecoration(color: Color(0xFF1F8A4C), borderRadius: BorderRadius.circular(10)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.send_rounded, size: 13, color: Colors.white),
-              SizedBox(width: 4),
-              Text('भेजें', style: TextStyle(fontSize: 11.5, color: Colors.white, fontWeight: FontWeight.w800)),
-            ]),
+        if (kind != 'soon')
+          GestureDetector(
+            onTap: () async {
+              final ok = await sendReminder(null, k, x, Map<String, dynamic>.from(r));
+              if (ok) widget.onClose();
+            },
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(color: kind == 'sent' ? _soft : Color(0xFF1F8A4C), borderRadius: BorderRadius.circular(10)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.send_rounded, size: 13, color: kind == 'sent' ? _green : Colors.white),
+                SizedBox(width: 4),
+                Text(kind == 'sent' ? 'फिर' : 'भेजें', style: TextStyle(fontSize: 11.5, color: kind == 'sent' ? _green : Colors.white, fontWeight: FontWeight.w800)),
+              ]),
+            ),
           ),
+        PopupMenuButton<String>(
+          padding: EdgeInsets.zero,
+          color: _card,
+          icon: Icon(Icons.more_vert_rounded, size: 19, color: _muted),
+          onSelected: (v) async {
+            final n = DateTime.now();
+            final d0 = DateTime(n.year, n.month, n.day).millisecondsSinceEpoch;
+            if (v == 'today') x.rems.removeWhere((q) => q == r);
+            if (v == 'stop') x.rems.removeWhere((q) => (q['t'] as num).toInt() >= d0);
+            if (v == 'open') {
+              c = x;
+              _go(_KP.remSet);
+              return;
+            }
+            await k.save();
+            setState(() {});
+            _say(v == 'stop' ? '${x.name} की सारी याद बंद' : 'ये याद हटा दी');
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(value: 'open', child: Text('याद बदलें / तारीख़ें', style: TextStyle(color: _onCard))),
+            PopupMenuItem(value: 'today', child: Text(kind == 'soon' ? 'ये याद हटाएँ' : 'आज की याद हटाएँ', style: TextStyle(color: _onCard))),
+            PopupMenuItem(value: 'stop', child: Text('सारी याद बंद करें', style: TextStyle(color: _red))),
+          ],
         ),
       ]),
     );

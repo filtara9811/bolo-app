@@ -91,7 +91,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
     month = DateTime(n.year, n.month);
     for (final r in c.upcoming) {
       final t = DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt());
-      sel[_key(t)] = {'h': t.hour, 'mi': t.minute, 'm': '${r['m'] ?? ''}', 'a': [for (final a in (r['a'] as List? ?? [])) Map<String, dynamic>.from(a as Map)]};
+      sel[_key(t)] = {'h': t.hour, 'mi': t.minute, 'm': '${r['m'] ?? ''}', 'a': [for (final a in (r['a'] as List? ?? [])) Map<String, dynamic>.from(a as Map)], 'v': r['v'] == true, if (r['sent'] != null) 'sent': r['sent']};
     }
     Wallet.load().then((w) {
       final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
@@ -155,6 +155,8 @@ class _ReminderSheetState extends State<ReminderSheet> {
           't': DateTime.fromMillisecondsSinceEpoch(e.key).add(Duration(hours: e.value['h'] as int, minutes: e.value['mi'] as int)).millisecondsSinceEpoch,
           'm': e.value['m'],
           if ((e.value['a'] as List?)?.isNotEmpty ?? false) 'a': e.value['a'],
+          if (e.value['v'] == true) 'v': true,
+          if (e.value['sent'] != null) 'sent': e.value['sent'],
         }
     ];
     await widget.k.save();
@@ -197,6 +199,44 @@ class _ReminderSheetState extends State<ReminderSheet> {
           ),
         ),
       );
+
+  Widget _pill(IconData i, String t, VoidCallback f, {bool hot = false, bool on = false}) => Expanded(
+        child: InkWell(
+          onTap: f,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            height: 40,
+            decoration: BoxDecoration(
+              color: on ? const Color(0xFFD9433A) : (hot ? B.gold : B.panel2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: on ? const Color(0xFFD9433A) : (hot ? B.gold : B.line)),
+            ),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(i, size: 17, color: on ? Colors.white : (hot ? B.onGold : B.gold2)),
+              const SizedBox(width: 5),
+              Flexible(child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: on ? Colors.white : (hot ? B.onGold : B.txt), fontWeight: FontWeight.w700, fontSize: 12))),
+            ]),
+          ),
+        ),
+      );
+
+  Future<void> _sendNow() async {
+    _activate(active);
+    final m = sel[active]!;
+    final r = {
+      't': DateTime.fromMillisecondsSinceEpoch(active!).add(Duration(hours: m['h'] as int, minutes: m['mi'] as int)).millisecondsSinceEpoch,
+      'm': m['m'],
+      'a': m['a'],
+      'v': m['v'] == true,
+    };
+    final ok = await sendReminder(context, widget.k, c, r);
+    if (!mounted) return;
+    if (ok) {
+      setState(() => m['sent'] = DateTime.now().millisecondsSinceEpoch);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('WhatsApp नहीं खुला — ग्राहक का नंबर देखें', 'WhatsApp did not open'))));
+    }
+  }
 
   Future<void> _paste() async {
     final d = await Clipboard.getData('text/plain');
@@ -397,13 +437,14 @@ class _ReminderSheetState extends State<ReminderSheet> {
       );
     }
 
-    Widget add(IconData i, String t, VoidCallback f, {bool red = false}) => Expanded(
+    Widget add(IconData i, String t, VoidCallback f, {bool red = false}) => SizedBox(
+          width: 62,
           child: GestureDetector(
             onTap: f,
             child: Column(children: [
               Container(
-                height: 40,
-                margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                width: 50,
+                height: 46,
                 decoration: BoxDecoration(color: red ? const Color(0xFFD9433A).withValues(alpha: 0.12) : B.panel2, borderRadius: BorderRadius.circular(12), border: Border.all(color: B.line)),
                 child: Icon(i, size: 19, color: red ? const Color(0xFFD9433A) : B.gold2),
               ),
@@ -418,15 +459,17 @@ class _ReminderSheetState extends State<ReminderSheet> {
       const SizedBox(height: 6),
       if (a.isNotEmpty) SizedBox(height: 62, child: ListView(scrollDirection: Axis.horizontal, children: [for (final x in a) tile(x)])),
       if (a.isNotEmpty) const SizedBox(height: 8),
-      Row(children: [
-        add(Icons.qr_code_2_rounded, 'UPI QR', () => _addAtt({'k': 'qr'})),
-        add(Icons.picture_as_pdf_outlined, L('हिसाब PDF', 'Ledger'), () => _addAtt({'k': 'pdf'})),
-        add(Icons.receipt_long_outlined, L('बिल', 'Bill'), _addBill),
-        add(Icons.image_outlined, L('फ़ोटो', 'Photo'), () => _addPhoto(false)),
-        add(Icons.videocam_outlined, L('वीडियो', 'Video'), () => _addPhoto(true)),
-        add(Icons.mic_rounded, L('आवाज़', 'Voice'), _record, red: true),
-        add(Icons.record_voice_over_outlined, L('लिखा→आवाज़', 'Text→voice'), _ttsAudio),
-      ]),
+      SizedBox(
+        height: 70,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          add(Icons.qr_code_2_rounded, 'UPI QR', () => _addAtt({'k': 'qr'})),
+          add(Icons.picture_as_pdf_outlined, L('हिसाब', 'Ledger'), () => _addAtt({'k': 'pdf'})),
+          add(Icons.receipt_long_outlined, L('बिल', 'Bill'), _addBill),
+          add(Icons.image_outlined, L('फ़ोटो', 'Photo'), () => _addPhoto(false)),
+          add(Icons.videocam_outlined, L('वीडियो', 'Video'), () => _addPhoto(true)),
+          add(Icons.mic_rounded, L('रिकॉर्ड', 'Record'), _record, red: true),
+        ]),
+      ),
       if (a.any((x) => x['k'] == 'qr' || x['k'] == 'pdf'))
         Padding(padding: const EdgeInsets.only(top: 5), child: Text(L('QR और हिसाब भेजते समय ताज़ा बनेंगे', 'QR & ledger are made fresh when sending'), style: TextStyle(color: B.dim, fontSize: 10.5))),
     ]);
@@ -530,24 +573,45 @@ class _ReminderSheetState extends State<ReminderSheet> {
                     ),
                   ]),
                   const SizedBox(height: 8),
-                  Stack(children: [
-                    TextField(
-                      controller: msgC,
-                      maxLines: 6,
-                      minLines: 4,
-                      style: TextStyle(color: B.txt, fontSize: 13.5),
-                      decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.fromLTRB(12, 12, 12, 44)),
-                    ),
-                    Positioned(
-                      right: 6,
-                      bottom: 6,
+                  TextField(
+                    controller: msgC,
+                    maxLines: 6,
+                    minLines: 3,
+                    style: TextStyle(color: B.txt, fontSize: 13.5),
+                    decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    _pill(Icons.content_paste_rounded, L('चिपकाएँ', 'Paste'), _paste),
+                    const SizedBox(width: 6),
+                    _pill(speaking ? Icons.stop_rounded : Icons.volume_up_rounded, speaking ? L('रोकें', 'Stop') : L('सुनें', 'Listen'), _listenMsg),
+                    const SizedBox(width: 6),
+                    _pill(listening ? Icons.graphic_eq_rounded : Icons.mic_rounded, listening ? L('सुन रहे…', 'Listening…') : L('बोलकर लिखें', 'Dictate'), _dictate, hot: true, on: listening),
+                  ]),
+                  const SizedBox(height: 8),
+                  InkWell(
+                    onTap: () => setState(() => sel[active]!['v'] = !(sel[active]!['v'] == true)),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: sel[active]!['v'] == true ? const Color(0xFF2F9E5F).withValues(alpha: 0.12) : B.panel2,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: sel[active]!['v'] == true ? const Color(0xFF2F9E5F) : B.line),
+                      ),
                       child: Row(children: [
-                        _tool(Icons.content_paste_rounded, L('चिपकाएँ', 'Paste'), _paste),
-                        _tool(speaking ? Icons.stop_rounded : Icons.volume_up_rounded, L('सुनें', 'Listen'), _listenMsg),
-                        _tool(listening ? Icons.graphic_eq_rounded : Icons.mic_rounded, L('बोलकर लिखें', 'Dictate'), _dictate, hot: true, on: listening),
+                        Icon(Icons.record_voice_over_outlined, size: 20, color: sel[active]!['v'] == true ? const Color(0xFF2F9E5F) : B.gold2),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(L('संदेश की आवाज़ भी भेजें', 'Also send message as voice'), style: TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 13)),
+                            Text(L('ऊपर लिखा संदेश ही आवाज़ में बोलकर साथ जाएगा', 'The text above goes as an audio too'), style: TextStyle(color: B.dim, fontSize: 11)),
+                          ]),
+                        ),
+                        Icon(sel[active]!['v'] == true ? Icons.check_circle_rounded : Icons.circle_outlined, color: sel[active]!['v'] == true ? const Color(0xFF2F9E5F) : B.dim),
                       ]),
                     ),
-                  ]),
+                  ),
                   const SizedBox(height: 10),
                   _attachments(),
                   const SizedBox(height: 6),
@@ -561,15 +625,29 @@ class _ReminderSheetState extends State<ReminderSheet> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
-            child: SizedBox(
+            child: Row(children: [
+              if (active != null && sel.containsKey(active)) ...[
+                SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    onPressed: _sendNow,
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1F8A4C), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                    icon: const Icon(Icons.send_rounded, size: 18),
+                    label: Text(sel[active]!['sent'] != null ? L('फिर भेजें', 'Resend') : L('अभी भेजें', 'Send now'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(child: SizedBox(
               width: double.infinity,
               height: 52,
               child: FilledButton(
                 onPressed: _save,
                 style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                child: Text(sel.isEmpty ? L('कोई याद नहीं — सेव करें', 'No reminder — Save') : '✓ ${sel.length} याद सेट करें', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                child: Text(sel.isEmpty ? L('कोई याद नहीं — सेव करें', 'No reminder — Save') : '✓ ${sel.length} ${L('याद सेट करें', 'set')}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
               ),
-            ),
+            )),
+            ]),
           ),
         ),
       ]),
@@ -973,6 +1051,7 @@ Future<bool> sendReminder(BuildContext? context, Khata k, KCustomer c, Map<Strin
   final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
   final msg = '${r?['m'] ?? ''}'.isEmpty ? Khata.defaultMsg(c, shop, w.cur?.upi ?? '') : '${r!['m']}';
   final att = [for (final a in ((r?['a'] as List?) ?? [])) Map<String, dynamic>.from(a as Map)];
+  if (r?['v'] == true) att.add({'k': 'voice'}); // संदेश की आवाज़ भी
   var ok = false;
   if (att.isEmpty) {
     ok = await Native.view(Khata.waLink(c, msg));
@@ -986,6 +1065,10 @@ Future<bool> sendReminder(BuildContext? context, Khata k, KCustomer c, Map<Strin
         File? f;
         if (a['k'] == 'qr') f = await qrPng(c);
         if (a['k'] == 'pdf') f = await statementPdf(c);
+        if (a['k'] == 'voice') {
+          final p = await Native.ttsFile(msg.replaceAll('*', ''), '${(await getTemporaryDirectory()).path}/संदेश_${c.id}.wav');
+          if (p != null) f = File(p);
+        }
         if (a['p'] != null && File('${a['p']}').existsSync()) f = File('${a['p']}');
         if (f == null) continue;
         final dst = '${tmp.path}/${paths.length + 1}_${f.uri.pathSegments.last}';
@@ -1021,7 +1104,13 @@ Future<bool> sendReminder(BuildContext? context, Khata k, KCustomer c, Map<Strin
     }
   }
   if (ok) {
-    c.remind = DateTime.now().millisecondsSinceEpoch;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    c.remind = now;
+    c.sent.add(now);
+    if (r != null && r['t'] != null) {
+      final orig = c.rems.where((x) => x['t'] == r['t']).firstOrNull;
+      if (orig != null) orig['sent'] = now;
+    }
     await k.save();
   }
   return ok;
