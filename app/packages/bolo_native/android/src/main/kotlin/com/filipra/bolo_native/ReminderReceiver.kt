@@ -18,11 +18,23 @@ class ReminderReceiver : BroadcastReceiver() {
         val title = i.getStringExtra("title") ?: "याद दिलाना है"
         val text = i.getStringExtra("text") ?: ""
         val wa = i.getStringExtra("wa") ?: ""
+        val rep = i.getLongExtra("rep", 0L)
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (i.action == "snooze") {
             nm.cancel(id)
-            schedule(ctx, id, System.currentTimeMillis() + 86400000L, title, text, wa)
+            schedule(ctx, if (rep != 0L) id + 7 else id, System.currentTimeMillis() + 86400000L, title, text, wa)
             return
+        }
+        // बार-बार वाली याद: अगली बारी अभी से तय
+        if (rep != 0L) {
+            val next = nextAt(System.currentTimeMillis(), i.getLongExtra("at", System.currentTimeMillis()), rep)
+            schedule(ctx, id, next, title, text, wa, rep)
+            try {
+                val sp = ctx.getSharedPreferences("bolo_rem", Context.MODE_PRIVATE)
+                val arr = org.json.JSONArray(sp.getString("list", "[]") ?: "[]")
+                for (k in 0 until arr.length()) { val o = arr.getJSONObject(k); if (o.optInt("id") == id) o.put("t", next) }
+                sp.edit().putString("list", arr.toString()).apply()
+            } catch (e: Exception) {}
         }
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(NotificationChannel("bolo_remind", "खाते की याद", NotificationManager.IMPORTANCE_HIGH))
@@ -54,14 +66,25 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private fun pi(ctx: Context, id: Int, title: String, text: String, wa: String): PendingIntent {
-            val i = Intent(ctx, ReminderReceiver::class.java).putExtra("id", id).putExtra("title", title).putExtra("text", text).putExtra("wa", wa)
+        /** rep: ms, या -1 = हर महीने */
+        fun nextAt(now: Long, from: Long, rep: Long): Long {
+            var t = from
+            var n = 0
+            while (t <= now && n < 100000) {
+                t = if (rep > 0) t + rep else java.util.Calendar.getInstance().apply { timeInMillis = t; add(java.util.Calendar.MONTH, 1) }.timeInMillis
+                n++
+            }
+            return t
+        }
+
+        private fun pi(ctx: Context, id: Int, title: String, text: String, wa: String, at: Long = 0L, rep: Long = 0L): PendingIntent {
+            val i = Intent(ctx, ReminderReceiver::class.java).putExtra("id", id).putExtra("title", title).putExtra("text", text).putExtra("wa", wa).putExtra("at", at).putExtra("rep", rep)
             return PendingIntent.getBroadcast(ctx, id, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
-        fun schedule(ctx: Context, id: Int, at: Long, title: String, text: String, wa: String) {
+        fun schedule(ctx: Context, id: Int, at: Long, title: String, text: String, wa: String, rep: Long = 0L) {
             val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val p = pi(ctx, id, title, text, wa)
+            val p = pi(ctx, id, title, text, wa, at, rep)
             try {
                 if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
                 else if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)

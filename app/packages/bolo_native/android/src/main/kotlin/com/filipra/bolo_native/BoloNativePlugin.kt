@@ -324,6 +324,15 @@ class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activit
                 }
             }
             // सूचना से खुला? (फ़ाइलों वाली याद)
+            // पॉपअप से: बोलो खोलकर याद भेजें (वहीं से एक-एक करके WhatsApp)
+            "openRem" -> {
+                val k = call.argument<String>("k") ?: ""
+                ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
+                    it.putExtra("remSend", k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    ctx.startActivity(it)
+                }
+                result.success(true)
+            }
             "takeLaunch" -> {
                 val i = act?.intent
                 val k = i?.getStringExtra("remSend")
@@ -425,7 +434,7 @@ class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activit
                     val id = (m["id"] as Number).toInt()
                     val at = (m["t"] as Number).toLong()
                     if (at <= now) continue
-                    ReminderReceiver.schedule(ctx, id, at, "${m["title"]}", "${m["text"]}", "${m["wa"]}")
+                    ReminderReceiver.schedule(ctx, id, at, "${m["title"]}", "${m["text"]}", "${m["wa"]}", (m["rep"] as? Number)?.toLong() ?: 0L)
                     ids.add(id.toString())
                 }
                 sp.edit().putString("ids", ids.joinToString(",")).putString("list", arr.toString()).apply()

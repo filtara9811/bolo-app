@@ -81,6 +81,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
   int? active;
   String defMsg = '';
   final msgC = TextEditingController();
+  (int, int) cnt = (0, 0);
 
   static int _key(DateTime d) => DateTime(d.year, d.month, d.day).millisecondsSinceEpoch;
 
@@ -91,11 +92,14 @@ class _ReminderSheetState extends State<ReminderSheet> {
     month = DateTime(n.year, n.month);
     for (final r in c.upcoming) {
       final t = DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt());
-      sel[_key(t)] = {'h': t.hour, 'mi': t.minute, 'm': '${r['m'] ?? ''}', 'a': [for (final a in (r['a'] as List? ?? [])) Map<String, dynamic>.from(a as Map)], 'v': r['v'] == true, if (r['sent'] != null) 'sent': r['sent']};
+      sel[_key(t)] = {'h': t.hour, 'mi': t.minute, 'm': '${r['m'] ?? ''}', 'a': [for (final a in (r['a'] as List? ?? [])) Map<String, dynamic>.from(a as Map)], 'v': r['v'] == true, if (r['sent'] != null) 'sent': r['sent'], if (r['rp'] != null) 'rp': r['rp'], if (r['on'] == false) 'on': false};
     }
     Wallet.load().then((w) {
       final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
       if (mounted) setState(() => defMsg = Khata.defaultMsg(c, shop, w.cur?.upi ?? ''));
+    });
+    MsgCount.get().then((v) {
+      if (mounted) setState(() => cnt = v);
     });
   }
 
@@ -157,6 +161,8 @@ class _ReminderSheetState extends State<ReminderSheet> {
           if ((e.value['a'] as List?)?.isNotEmpty ?? false) 'a': e.value['a'],
           if (e.value['v'] == true) 'v': true,
           if (e.value['sent'] != null) 'sent': e.value['sent'],
+          if (e.value['rp'] != null) 'rp': e.value['rp'],
+          if (e.value['on'] == false) 'on': false,
         }
     ];
     await widget.k.save();
@@ -220,6 +226,97 @@ class _ReminderSheetState extends State<ReminderSheet> {
         ),
       );
 
+  // ── 🔁 बार-बार भेजें ──
+  Widget _repeat() {
+    final m = sel[active]!;
+    final on = m['rp'] != null && m['on'] != false;
+    const blue = Color(0xFF2E5FA8);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 6, 6, 10),
+      decoration: BoxDecoration(
+        color: on ? blue.withValues(alpha: 0.10) : B.panel2,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: on ? blue : B.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.repeat_rounded, size: 20, color: on ? blue : B.gold2),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text(L('बार-बार भेजें', 'Repeat'), style: TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 13)),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFE9C46A), Color(0xFFB8862B)]), borderRadius: BorderRadius.circular(6)),
+                  child: Text(L('⭐ प्रीमियम', '⭐ Premium'), style: const TextStyle(color: Color(0xFF2A1E08), fontSize: 9.5, fontWeight: FontWeight.w800)),
+                ),
+              ]),
+              Text(on ? '${KCustomer.repLabel('${m['rp']}')} ${L('अपने आप सूचना आएगी', 'you get a notification')}' : L('एक ही बार · चालू करें तो घंटे/रोज़/हफ़्ते/महीने', 'Once · turn on for hourly/daily/weekly/monthly'),
+                  style: TextStyle(color: B.dim, fontSize: 11)),
+            ]),
+          ),
+          Switch(
+            value: on,
+            activeColor: blue,
+            onChanged: (v) => setState(() {
+              if (v) {
+                m['rp'] ??= 'd';
+                m.remove('on');
+              } else {
+                m['on'] = false;
+              }
+            }),
+          ),
+        ]),
+        if (on) ...[
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final o in KCustomer.repOpts)
+              ChoiceChip(
+                label: Text(KCustomer.repLabel(o)),
+                selected: m['rp'] == o,
+                showCheckmark: false,
+                selectedColor: blue,
+                backgroundColor: B.panel,
+                side: BorderSide(color: m['rp'] == o ? blue : B.line),
+                labelStyle: TextStyle(color: m['rp'] == o ? Colors.white : B.txt, fontWeight: FontWeight.w700, fontSize: 12),
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => setState(() => m['rp'] = o),
+              ),
+          ]),
+        ],
+        const SizedBox(height: 8),
+        // गिनती
+        Row(children: [
+          Icon(Icons.mark_chat_read_outlined, size: 16, color: B.gold2),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text('${c.name} ${L('को अब तक', 'sent')} ${c.sent.length} ${L('बार भेजा', 'times')}  ·  ${L('इस महीने कुल', 'this month')} ${cnt.$1}',
+                style: TextStyle(color: B.txt, fontSize: 11.5, fontWeight: FontWeight.w600)),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _orderHint() {
+    final m = sel[active]!;
+    final a = (m['a'] as List).cast<Map>();
+    final hasQr = a.any((x) => x['k'] == 'qr');
+    final extras = a.where((x) => x['k'] != 'qr').length;
+    final parts = [
+      hasQr ? L('QR + संदेश', 'QR + text') : L('संदेश', 'Text'),
+      if (m['v'] == true) L('आवाज़', 'voice'),
+      if (extras > 0) extras > 1 ? L('1 फ़ाइल (हर बार अगली)', '1 file (next one each time)') : L('फ़ाइल', 'file'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text('${L('हर बार जाएगा:', 'Each time:')} ${parts.join('  →  ')}', style: TextStyle(color: B.gold2, fontSize: 11.5, fontWeight: FontWeight.w700)),
+    );
+  }
+
   Future<void> _sendNow() async {
     _activate(active);
     final m = sel[active]!;
@@ -228,8 +325,12 @@ class _ReminderSheetState extends State<ReminderSheet> {
       'm': m['m'],
       'a': m['a'],
       'v': m['v'] == true,
+      if (m['rp'] != null) 'rp': m['rp'],
     };
     final ok = await sendReminder(context, widget.k, c, r);
+    MsgCount.get().then((v) {
+      if (mounted) setState(() => cnt = v);
+    });
     if (!mounted) return;
     if (ok) {
       setState(() => m['sent'] = DateTime.now().millisecondsSinceEpoch);
@@ -612,8 +713,11 @@ class _ReminderSheetState extends State<ReminderSheet> {
                       ]),
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  _repeat(),
                   const SizedBox(height: 10),
                   _attachments(),
+                  _orderHint(),
                   const SizedBox(height: 6),
                   Text(L('इसी समय फ़ोन पर सूचना आएगी — "WhatsApp पर भेजें" दबाते ही ये संदेश तैयार मिलेगा', 'You get a phone notification at this time — tap "Send on WhatsApp" and this message is ready'), style: TextStyle(color: B.dim, fontSize: 11.5)),
                 ]),
@@ -1045,10 +1149,18 @@ Future<File?> qrPng(KCustomer c) async {
   return f;
 }
 
-/// फ़ाइलें जो संदेश के बाद जानी बाकी हैं (ग्राहक id → फ़ाइलें)
-class PendingFiles {
-  static final map = <String, (String phone, List<String> paths, String name)>{};
+/// याद एक-एक करके: हर कदम में एक ही चीज़ (सीधे उसी ग्राहक की चैट)
+/// 1) QR + संदेश  2) संदेश की आवाज़  3) बाकी फ़ाइलों में से एक (हर बार अगली)
+class SendChain {
+  static String cid = '', name = '', phone = '', pkg = '';
+  static final steps = <(String path, String text, String label)>[];
+  static int total = 0;
   static String err = '';
+  static bool stop = false;
+  static void clear() {
+    steps.clear();
+    total = 0;
+  }
 }
 
 Future<String> _waPkg(BuildContext? context) async {
@@ -1075,51 +1187,97 @@ Future<String> _waPkg(BuildContext? context) async {
   return pkg.isEmpty ? apps.first : pkg;
 }
 
-/// याद भेजें — पहले संदेश (WhatsApp में), फिर वापस आने पर फ़ाइलें उसी चैट में नीचे
+/// एक कदम भेजें → "ok" / "err:…"
+Future<String> _fire(KCustomer? c, (String, String, String) st) async {
+  final (path, text, _) = st;
+  if (path.isEmpty) {
+    // सिर्फ़ संदेश — wa.me सीधे उसी नंबर पर खुलता है
+    final ok = c != null ? await Native.view(Khata.waLink(c, text)) : false;
+    return ok ? 'ok' : 'err:WhatsApp नहीं खुला';
+  }
+  if (SendChain.pkg.isEmpty) {
+    await Share.shareXFiles([XFile(path)], text: text.isEmpty ? null : text);
+    return 'ok';
+  }
+  // एक फ़ाइल + संदेश (कैप्शन) — एक फ़ाइल पर WhatsApp सीधे उसी चैट में खोलता है
+  final r = await Native.shareWa(SendChain.phone, text, [path], pkg: SendChain.pkg);
+  return r.startsWith('ok') ? 'ok' : r;
+}
+
+/// याद भेजें — पहला कदम अभी, बाकी बोलो में लौटते ही अपने आप
 Future<bool> sendReminder(BuildContext? context, Khata k, KCustomer c, Map<String, dynamic>? r) async {
   final w = await Wallet.load();
   final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
   final msg = '${r?['m'] ?? ''}'.isEmpty ? Khata.defaultMsg(c, shop, w.cur?.upi ?? '') : '${r!['m']}';
   final att = [for (final a in ((r?['a'] as List?) ?? [])) Map<String, dynamic>.from(a as Map)];
-  if (r?['v'] == true) att.add({'k': 'voice'}); // संदेश की आवाज़ भी
   final ph0 = c.phone.replaceAll(RegExp(r'\D'), '');
   final ph = ph0.length == 10 ? '91$ph0' : ph0;
-  // फ़ाइलें पहले तैयार
-  final paths = <String>[];
+  final tmp = Directory('${(await getTemporaryDirectory()).path}/remshare');
+  if (await tmp.exists()) await tmp.delete(recursive: true);
+  await tmp.create(recursive: true);
   final fails = <String>[];
-  if (att.isNotEmpty) {
-    final tmp = Directory('${(await getTemporaryDirectory()).path}/remshare');
-    if (await tmp.exists()) await tmp.delete(recursive: true);
-    await tmp.create(recursive: true);
-    for (final a in att) {
-      try {
-        File? f;
-        if (a['k'] == 'qr') f = await qrPng(c);
-        if (a['k'] == 'pdf') f = await statementPdf(c);
-        if (a['k'] == 'voice') {
-          final p = await Native.ttsFile(msg.replaceAll('*', ''), '${tmp.path}/voice_${DateTime.now().millisecondsSinceEpoch}.wav').timeout(const Duration(seconds: 25), onTimeout: () => null);
-          if (p != null) f = File(p);
-        }
-        if (a['p'] != null && File('${a['p']}').existsSync()) f = File('${a['p']}');
-        if (f == null || !f.existsSync() || f.lengthSync() == 0) {
-          fails.add('${a['k']}');
-          continue;
-        }
-        final ext = f.path.split('.').last;
-        final dst = '${tmp.path}/${paths.length + 1}_${a['k']}.$ext';
-        if (f.path != dst) await f.copy(dst);
-        paths.add(dst);
-      } catch (e) {
-        fails.add('${a['k']}');
+  Future<String?> make(Map<String, dynamic> a) async {
+    try {
+      File? f;
+      if (a['k'] == 'qr') f = await qrPng(c);
+      if (a['k'] == 'pdf') f = await statementPdf(c);
+      if (a['k'] == 'voice') {
+        final p = await Native.ttsFile(msg.replaceAll('*', ''), '${tmp.path}/voice_${DateTime.now().millisecondsSinceEpoch}.wav').timeout(const Duration(seconds: 25), onTimeout: () => null);
+        if (p != null) f = File(p);
       }
+      if (a['p'] != null && File('${a['p']}').existsSync()) f = File('${a['p']}');
+      if (f == null || !f.existsSync() || f.lengthSync() == 0) {
+        fails.add(_attName('${a['k']}'));
+        return null;
+      }
+      final ext = f.path.split('.').last;
+      final dst = '${tmp.path}/${a['k']}_${DateTime.now().microsecondsSinceEpoch}.$ext';
+      await f.copy(dst);
+      return dst;
+    } catch (_) {
+      fails.add(_attName('${a['k']}'));
+      return null;
     }
   }
-  PendingFiles.err = fails.isEmpty ? '' : fails.join(', ');
-  // 1) संदेश
-  final ok = await Native.view(Khata.waLink(c, msg));
-  // 2) फ़ाइलें — वापस आने पर
-  if (ok && paths.isNotEmpty) PendingFiles.map[c.id] = (ph, paths, c.name);
+
+  // QR, आवाज़, और बाकी में से बारी वाली एक फ़ाइल
+  final qrA = att.where((a) => a['k'] == 'qr').firstOrNull;
+  final extras = att.where((a) => a['k'] != 'qr').toList();
+  final extra = extras.isEmpty ? null : extras[c.sent.length % extras.length];
+  final steps = <(String, String, String)>[];
+  final qr = qrA == null ? null : await make(qrA);
+  final ex = extra == null ? null : await make(extra);
+  final exVisual = ex != null && RegExp(r'\.(png|jpe?g|webp|mp4|pdf)$', caseSensitive: false).hasMatch(ex);
+  if (qr != null) {
+    steps.add((qr, msg, 'QR + संदेश'));
+  } else if (exVisual) {
+    steps.add((ex, msg, '${_attName('${extra!['k']}')} + संदेश'));
+  } else {
+    steps.add(('', msg, 'संदेश'));
+  }
+  if (r?['v'] == true) {
+    final v = await make({'k': 'voice'});
+    if (v != null) steps.add((v, '', 'संदेश की आवाज़'));
+  }
+  if (ex != null && !(qr == null && exVisual)) steps.add((ex, '', _attName('${extra!['k']}')));
+
+  SendChain.clear();
+  SendChain.cid = c.id;
+  SendChain.name = c.name;
+  SendChain.phone = ph;
+  SendChain.pkg = steps.any((s) => s.$1.isNotEmpty) ? await _waPkg(context) : '';
+  SendChain.err = fails.join(', ');
+  SendChain.total = steps.length;
+  SendChain.stop = false;
+
+  var res = await _fire(c, steps.first);
+  if (!res.startsWith('ok') && steps.first.$1.isNotEmpty) {
+    // फ़ाइल वाला नहीं चला → कम से कम संदेश तो जाए
+    res = await _fire(c, ('', msg, 'संदेश'));
+  }
+  final ok = res.startsWith('ok');
   if (ok) {
+    SendChain.steps.addAll(steps.skip(1));
     final now = DateTime.now().millisecondsSinceEpoch;
     c.remind = now;
     c.sent.add(now);
@@ -1128,60 +1286,55 @@ Future<bool> sendReminder(BuildContext? context, Khata k, KCustomer c, Map<Strin
       if (orig != null) orig['sent'] = now;
     }
     await k.save();
+    await MsgCount.add();
   }
   return ok;
 }
 
-/// बाकी फ़ाइलें भेजें → "ok:N" / "err:…"
-Future<String> sendPendingFiles(BuildContext? context, String cid) async {
-  final p = PendingFiles.map[cid];
-  if (p == null) return 'err:कोई फ़ाइल बाकी नहीं';
-  final pkg = await _waPkg(context);
-  if (pkg.isEmpty) {
-    await Share.shareXFiles([for (final x in p.$2) XFile(x)]);
-    PendingFiles.map.remove(cid);
-    return 'ok:${p.$2.length}';
-  }
-  final r = await Native.shareWa(p.$1, '', p.$2, pkg: pkg);
-  if (r.startsWith('ok')) PendingFiles.map.remove(cid);
-  return r;
-}
+String _attName(String k) => switch (k) {
+      'qr' => 'QR',
+      'pdf' => 'हिसाब',
+      'voice' => 'आवाज़',
+      'aud' => 'आवाज़',
+      'img' => 'फ़ोटो',
+      'vid' => 'वीडियो',
+      'file' => 'बिल',
+      _ => k,
+    };
 
-/// ऐप में वापस आए — फ़ाइलें बाकी हों तो पूछें
-Future<void> offerPendingFiles(BuildContext context) async {
-  if (PendingFiles.map.isEmpty) return;
-  final e = PendingFiles.map.entries.first;
-  final n = e.value.$2.length;
-  final go = await showDialog<bool>(
-    context: context,
-    builder: (d) => AlertDialog(
-      backgroundColor: B.panel,
-      title: Text('✓ संदेश चला गया?', style: TextStyle(color: B.gold2)),
-      content: Text('अब ${e.value.$3} को $n फ़ाइलें भेजें (QR, हिसाब, आवाज़…) — उसी चैट में संदेश के नीचे जाएँगी।${PendingFiles.err.isNotEmpty ? '\n\n⚠ ये नहीं बनीं: ${PendingFiles.err}' : ''}',
-          style: TextStyle(color: B.txt, height: 1.5)),
-      actions: [
-        TextButton(
-            onPressed: () {
-              PendingFiles.map.remove(e.key);
-              Navigator.pop(d, false);
-            },
-            child: Text('रहने दें', style: TextStyle(color: B.dim))),
-        FilledButton.icon(
-          onPressed: () => Navigator.pop(d, true),
-          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1F8A4C)),
-          icon: const Icon(Icons.attach_file_rounded, size: 18),
-          label: Text('$n फ़ाइलें भेजें'),
-        ),
-      ],
-    ),
-  );
-  if (go != true || !context.mounted) return;
-  final r = await sendPendingFiles(context, e.key);
-  if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(r.startsWith('ok') ? '✓ ${r.substring(3)} फ़ाइलें WhatsApp में लग गईं — ➤ दबाएँ' : 'फ़ाइलें नहीं गईं: ${r.substring(4)}'),
-    duration: const Duration(seconds: 5),
-  ));
+/// बोलो में लौटे — अगला कदम अपने आप (1.5 सेकंड में "रोकें" दबा सकते हैं)
+bool _chainBusy = false;
+Future<void> continueChain(BuildContext context) async {
+  if (SendChain.steps.isEmpty || _chainBusy) return;
+  _chainBusy = true;
+  try {
+    final st = SendChain.steps.first;
+    final n = SendChain.total - SendChain.steps.length + 1;
+    SendChain.stop = false;
+    final sm = ScaffoldMessenger.of(context);
+    sm.hideCurrentSnackBar();
+    sm.showSnackBar(SnackBar(
+      duration: const Duration(milliseconds: 1600),
+      backgroundColor: const Color(0xFF1F8A4C),
+      content: Text('$n/${SendChain.total} · ${SendChain.name} को ${st.$3} भेज रहे हैं…${SendChain.err.isNotEmpty && n == 2 ? '\n⚠ नहीं बनीं: ${SendChain.err}' : ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+      action: SnackBarAction(label: 'रोकें', textColor: Colors.white, onPressed: () {
+        SendChain.stop = true;
+        SendChain.clear();
+      }),
+    ));
+    await Future.delayed(const Duration(milliseconds: 1700));
+    if (SendChain.stop || SendChain.steps.isEmpty) return;
+    SendChain.steps.removeAt(0);
+    final res = await _fire(null, st);
+    if (!res.startsWith('ok')) {
+      SendChain.clear();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${st.$3} नहीं गई: ${res.length > 4 ? res.substring(4) : res}'), duration: const Duration(seconds: 6)));
+      }
+    }
+  } finally {
+    _chainBusy = false;
+  }
 }
 
 /// सूचना से आया "cid|समय" → वो याद भेजें
@@ -1192,7 +1345,7 @@ Future<void> sendFromLaunch(BuildContext? context, String key) async {
   final c = k.list.where((x) => x.id == parts[0]).firstOrNull;
   if (c == null) return;
   final t = int.tryParse(parts[1]) ?? 0;
-  final r = c.rems.where((x) => (x['t'] as num).toInt() == t).firstOrNull;
+  final r = c.rems.where((x) => (x['t'] as num).toInt() == t).firstOrNull ?? c.rems.where((x) => KCustomer.isRep(x)).firstOrNull;
   await sendReminder(context, k, c, r);
 }
 

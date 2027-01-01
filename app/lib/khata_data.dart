@@ -68,18 +68,91 @@ class KCustomer {
         x = x ?? {};
 
   /// आने वाली / आज की याद (बीती हुई नहीं)
+  // ── बार-बार वाली याद: r['rp'] = h1/h3/h6/d/w/m, r['on'] == false = बंद ──
+  static const repOpts = ['h1', 'h3', 'h6', 'd', 'w', 'm'];
+  static bool isRep(Map r) => r['rp'] != null && r['on'] != false;
+  static int repIv(String rp) => switch (rp) {
+        'h1' => 3600000,
+        'h3' => 3 * 3600000,
+        'h6' => 6 * 3600000,
+        'd' => 86400000,
+        'w' => 7 * 86400000,
+        _ => 0, // महीना
+      };
+
+  /// अब तक की आख़िरी बारी (अभी शुरू नहीं हुई तो null)
+  static int? repPrev(Map r, int now) {
+    final t0 = (r['t'] as num).toInt();
+    if (now < t0) return null;
+    final iv = repIv('${r['rp']}');
+    if (iv > 0) return t0 + ((now - t0) ~/ iv) * iv;
+    final d = DateTime.fromMillisecondsSinceEpoch(t0);
+    var p = t0;
+    for (var i = 1; i < 600; i++) {
+      final n = DateTime(d.year, d.month + i, d.day, d.hour, d.minute).millisecondsSinceEpoch;
+      if (n > now) break;
+      p = n;
+    }
+    return p;
+  }
+
+  /// अगली बारी
+  static int repNext(Map r, int now) {
+    final t0 = (r['t'] as num).toInt();
+    if (now < t0) return t0;
+    final iv = repIv('${r['rp']}');
+    if (iv > 0) return repPrev(r, now)! + iv;
+    final d = DateTime.fromMillisecondsSinceEpoch(t0);
+    for (var i = 1; i < 600; i++) {
+      final n = DateTime(d.year, d.month + i, d.day, d.hour, d.minute).millisecondsSinceEpoch;
+      if (n > now) return n;
+    }
+    return t0;
+  }
+
+  static String repLabel(String? rp) => switch (rp) {
+        'h1' => L('हर घंटे', 'Hourly'),
+        'h3' => L('हर 3 घंटे', 'Every 3h'),
+        'h6' => L('हर 6 घंटे', 'Every 6h'),
+        'd' => L('रोज़', 'Daily'),
+        'w' => L('हर हफ़्ते', 'Weekly'),
+        'm' => L('हर महीने', 'Monthly'),
+        _ => '',
+      };
+
+  /// याद का समय — बार-बार वाली में अगली बारी
+  static int remAt(Map r) => isRep(r) ? repNext(r, DateTime.now().millisecondsSinceEpoch) : (r['t'] as num).toInt();
+
   List<Map<String, dynamic>> get upcoming {
     final n = DateTime.now();
     final today = DateTime(n.year, n.month, n.day).millisecondsSinceEpoch;
-    return rems.where((r) => (r['t'] as num).toInt() >= today).toList()..sort((a, b) => (a['t'] as num).compareTo(b['t'] as num));
+    return rems.where((r) => r['rp'] != null || (r['t'] as num).toInt() >= today).toList()..sort((a, b) => remAt(a).compareTo(remAt(b)));
+  }
+
+  static bool _same(int a, DateTime n) {
+    final d = DateTime.fromMillisecondsSinceEpoch(a);
+    return d.year == n.year && d.month == n.month && d.day == n.day;
+  }
+
+  /// इस बारी की भेज दी?
+  static bool remDone(Map r) {
+    if (!isRep(r)) return r['sent'] != null;
+    final p = repPrev(r, DateTime.now().millisecondsSinceEpoch);
+    return p != null && ((r['sent'] as num?)?.toInt() ?? 0) >= p;
   }
 
   /// आज की याद (भेजी हो या नहीं)
   Map<String, dynamic>? get todayRemMap {
     final n = DateTime.now();
+    final now = n.millisecondsSinceEpoch;
     for (final r in rems) {
-      final d = DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt());
-      if (d.year == n.year && d.month == n.month && d.day == n.day) return r;
+      if (!isRep(r)) continue;
+      final p = repPrev(r, now);
+      if (p != null && _same(p, n)) return r;
+    }
+    for (final r in rems) {
+      if (isRep(r)) continue;
+      if (_same((r['t'] as num).toInt(), n)) return r;
     }
     return null;
   }
@@ -87,11 +160,14 @@ class KCustomer {
   /// आज भेजनी बाकी है
   bool get remToday {
     final r = todayRemMap;
-    return r != null && r['sent'] == null;
+    return r != null && !remDone(r);
   }
 
   /// आज भेज दी
-  bool get remSentToday => todayRemMap?['sent'] != null;
+  bool get remSentToday {
+    final r = todayRemMap;
+    return r != null && remDone(r);
+  }
 
   bool get supplier => cat == 's';
   List<KEntry> get live => entries.where((e) => !e.del).toList();
@@ -259,16 +335,21 @@ class Khata {
       final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
       final upi = w.cur?.upi ?? '';
       final l = <Map<String, Object>>[];
+      final now = DateTime.now().millisecondsSinceEpoch;
       for (final c in list) {
         for (final r in c.upcoming) {
-          final t = (r['t'] as num).toInt();
+          final rep = KCustomer.isRep(r);
+          final t0 = (r['t'] as num).toInt();
+          final t = rep ? KCustomer.repNext(r, now) : t0;
           final msg = '${r['m'] ?? ''}'.isEmpty ? defaultMsg(c, shop, upi) : '${r['m']}';
+          final files = ((r['a'] as List?)?.isNotEmpty ?? false) || r['v'] == true;
           l.add({
-            'id': (c.id.hashCode ^ t).abs() % 2000000000,
+            'id': (c.id.hashCode ^ t0).abs() % 2000000000,
             't': t,
-            'title': '🔔 आज ${c.name} को याद दिलाना है',
-            'text': '${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'} · संदेश${((r['a'] as List?)?.isNotEmpty ?? false) ? ' + ${(r['a'] as List).length} फ़ाइलें' : ''} तैयार',
-            'wa': ((r['a'] as List?)?.isNotEmpty ?? false) ? 'bolo:${c.id}|$t' : waLink(c, msg),
+            'rep': rep ? (KCustomer.repIv('${r['rp']}') == 0 ? -1 : KCustomer.repIv('${r['rp']}')) : 0,
+            'title': '${rep ? '🔁' : '🔔'} ${c.name} को याद दिलाना है',
+            'text': '${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'} · संदेश${files ? ' + QR/आवाज़/फ़ाइल' : ''} तैयार — दबाएँ',
+            'wa': (files || rep) ? 'bolo:${c.id}|$t0' : waLink(c, msg),
           });
         }
       }
@@ -347,5 +428,33 @@ class VoiceEntry {
     rest = rest.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (name.isEmpty) return null;
     return VoiceEntry(name, amt, k, rest);
+  }
+}
+
+
+/// भेजे गए संदेशों की गिनती (आगे हर संदेश पर शुल्क के लिए)
+class MsgCount {
+  static String _m(DateTime d) => '${d.year}${d.month.toString().padLeft(2, '0')}';
+  static Future<Map<String, int>> _all() async {
+    final p = await SharedPreferences.getInstance();
+    try {
+      return Map<String, int>.from(jsonDecode(p.getString('msgCount') ?? '{}') as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<void> add([int n = 1]) async {
+    final p = await SharedPreferences.getInstance();
+    final m = await _all();
+    final k = _m(DateTime.now());
+    m[k] = (m[k] ?? 0) + n;
+    m['all'] = (m['all'] ?? 0) + n;
+    await p.setString('msgCount', jsonEncode(m));
+  }
+
+  static Future<(int month, int all)> get() async {
+    final m = await _all();
+    return (m[_m(DateTime.now())] ?? 0, m['all'] ?? 0);
   }
 }

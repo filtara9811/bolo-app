@@ -135,6 +135,13 @@ class Native {
 
   static void hook() => _hook();
 
+  /// पॉपअप से बोलो खोलकर याद भेजें
+  static Future<void> openRem(String k) async {
+    try {
+      await _c.invokeMethod('openRem', {'k': k});
+    } catch (_) {}
+  }
+
   static Future<String?> takeLaunch() async {
     _hook();
     try {

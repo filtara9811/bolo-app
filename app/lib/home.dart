@@ -45,9 +45,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed) {
       _fromPatti();
-      // याद का संदेश गया — अब फ़ाइलें?
-      Future.delayed(const Duration(milliseconds: 700), () {
-        if (mounted && PendingFiles.map.isNotEmpty) offerPendingFiles(context);
+      // याद: अगला कदम (आवाज़ / फ़ाइल) अपने आप उसी चैट में
+      Future.delayed(const Duration(milliseconds: 600), () {
+        if (mounted && SendChain.steps.isNotEmpty) continueChain(context);
       });
       Patti.hide(); // ऐप सामने हो तो पट्टी की ज़रूरत नहीं
     }

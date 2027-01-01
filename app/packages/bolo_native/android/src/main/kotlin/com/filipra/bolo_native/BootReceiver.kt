@@ -13,9 +13,10 @@ class BootReceiver : BroadcastReceiver() {
             val now = System.currentTimeMillis()
             for (k in 0 until arr.length()) {
                 val o = arr.getJSONObject(k)
-                val at = o.getLong("t")
-                if (at <= now) continue
-                ReminderReceiver.schedule(ctx, o.getInt("id"), at, o.optString("title"), o.optString("text"), o.optString("wa"))
+                val rep = o.optLong("rep", 0L)
+                var at = o.getLong("t")
+                if (at <= now) { if (rep == 0L) continue; at = ReminderReceiver.nextAt(now, at, rep) }
+                ReminderReceiver.schedule(ctx, o.getInt("id"), at, o.optString("title"), o.optString("text"), o.optString("wa"), rep)
             }
         } catch (e: Exception) {}
     }
