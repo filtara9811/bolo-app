@@ -80,6 +80,10 @@ jobs:
               s=s.replace('android {','android {\n'+sc,1)
               s=s.replace('signingConfig signingConfigs.debug','signingConfig signingConfigs.fixed\n            minifyEnabled false\n            shrinkResources false')
               s=s.replace('android {','android {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }',1)
+          if kts:
+              s+='\ndependencies {\n    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")\n}\n'
+          else:
+              s+="\ndependencies {\n    implementation 'com.google.mlkit:text-recognition-devanagari:16.0.1'\n}\n"
           assert 'getByName("fixed")' in s or 'signingConfigs.fixed' in s, 'signing patch fail'
           open(g,'w').write(s)
 

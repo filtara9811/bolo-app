@@ -9,7 +9,7 @@ import 'backup.dart';
 import 'pin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
-import 'card.dart';
+import 'holder.dart';
 import 'keep_alive.dart';
 import 'khata_data.dart';
 import 'wallet.dart';
@@ -131,7 +131,7 @@ void openMiniApp(BuildContext context, String id) {
     return;
   }
   if (id == 'vcard') {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => CardScreen()));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HolderScreen()));
     return;
   }
   final a = appById(id);
@@ -247,7 +247,7 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
         aspectRatio: 1,
         child: LayoutBuilder(builder: (context, c) {
           final size = c.maxWidth;
-          final r = size / 2 - 42;
+          final r = size / 2 - (mine.length > 8 ? 34 : 42);
           final n = mine.length;
           final ctr = Offset(size / 2, size / 2);
           return GestureDetector(
@@ -265,8 +265,8 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
               return Stack(children: [
                 Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text('मेरे चालू ऐप', style: TextStyle(color: B.dim, fontSize: 15)),
-                    Text('$n', style: TextStyle(color: B.gold2, fontSize: 64, fontWeight: FontWeight.w800, height: 1.1)),
+                    if (n <= 8) Text('मेरे चालू ऐप', style: TextStyle(color: B.dim, fontSize: 15)),
+                    Text('$n', style: TextStyle(color: B.gold2, fontSize: n > 8 ? 48 : 64, fontWeight: FontWeight.w800, height: 1.1)),
                     Text('${kApps.length} में से', style: TextStyle(color: B.dim, fontSize: 14)),
                     SizedBox(height: 10),
                     _pattiSwitch(),
@@ -275,12 +275,13 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
                 for (int i = 0; i < n; i++)
                   Builder(builder: (_) {
                     final ang = -math.pi / 2 + rot + (2 * math.pi * i / math.max(n, 1)) * t;
-                    final x = size / 2 + r * math.cos(ang) - 38;
-                    final y = size / 2 + r * math.sin(ang) - 28;
+                    final sm = n > 8;
+                    final x = size / 2 + r * math.cos(ang) - (sm ? 32 : 38);
+                    final y = size / 2 + r * math.sin(ang) - (sm ? 23 : 28);
                     return Positioned(
                       left: x,
                       top: y,
-                      child: Opacity(opacity: spin.value, child: _ringIcon(mine[i])),
+                      child: Opacity(opacity: spin.value, child: _ringIcon(mine[i], small: sm)),
                     );
                   }),
               ]);
@@ -303,15 +304,15 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
     ]);
   }
 
-  Widget _ringIcon(AppItem a) => GestureDetector(
+  Widget _ringIcon(AppItem a, {bool small = false}) => GestureDetector(
         onTap: () => openMiniApp(context, a.id),
         child: SizedBox(
-          width: 76,
+          width: small ? 64 : 76,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Stack(clipBehavior: Clip.none, children: [
               Container(
-                width: 56,
-                height: 56,
+                width: small ? 46 : 56,
+                height: small ? 46 : 56,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: B.panel2,
@@ -319,7 +320,7 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
                   border: Border.all(color: B.goldDeep, width: 1.4),
                   boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, 4))],
                 ),
-                child: Icon(iconOf(a.id), color: B.gold2, size: 25),
+                child: Icon(iconOf(a.id), color: B.gold2, size: small ? 21 : 25),
               ),
               if (a.ai)
                 Positioned(
@@ -333,7 +334,7 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
                 ),
             ]),
             SizedBox(height: 3),
-            Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: B.dim, fontSize: 10.5)),
+            Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: B.dim, fontSize: small ? 9.5 : 10.5)),
           ]),
         ),
       );
