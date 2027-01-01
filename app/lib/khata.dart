@@ -854,7 +854,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
 
 /// एक बार सुनें (बोलकर लिखना)
 Future<String?> listenOnce(BuildContext context, SpeechToText stt, {String? hint, String sub = ''}) async {
-  hint ??= L('बोलिए…', 'Speak…');
+  final h0 = hint ?? L('बोलिए…', 'Speak…');
   final ok = await stt.initialize();
   if (!ok) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('माइक नहीं खुला — बोलो को माइक की अनुमति दें', 'Mic did not open — allow mic for Bolo'))));
@@ -892,7 +892,7 @@ Future<String?> listenOnce(BuildContext context, SpeechToText stt, {String? hint
               child: const Icon(Icons.mic_rounded, color: B.onGold, size: 34),
             ),
             const SizedBox(height: 14),
-            Text(heard.isEmpty ? hint : heard, textAlign: TextAlign.center, style: TextStyle(color: heard.isEmpty ? B.dim : B.txt, fontSize: 17)),
+            Text(heard.isEmpty ? h0 : heard, textAlign: TextAlign.center, style: TextStyle(color: heard.isEmpty ? B.dim : B.txt, fontSize: 17)),
             if (sub.isNotEmpty) ...[const SizedBox(height: 6), Text(sub, style: TextStyle(color: B.dim, fontSize: 12.5))],
           ]),
         ),
