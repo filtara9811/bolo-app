@@ -114,7 +114,7 @@ class _PopCardsState extends State<_PopCards> {
           height: 26,
           child: ListView(scrollDirection: Axis.horizontal, children: [
             for (final c in cities) chip('📍 ${c.$1}', city == c.$1, () => setState(() => city = city == c.$1 ? '' : c.$1)),
-            for (final c in cats) chip('${c.$3} ${c.$2}', cat == c.$1, () => setState(() => cat = cat == c.$1 ? '' : c.$1)),
+            for (final c in cats) chip(catLabel(c.$3, c.$2), cat == c.$1, () => setState(() => cat = cat == c.$1 ? '' : c.$1)),
           ]),
         ),
       ],

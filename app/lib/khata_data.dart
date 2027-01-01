@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'wallet.dart';
 import 'native.dart';
+import 'lang.dart';
 
 /// एक लेन-देन: u = उधार दिया (ग्राहक) / माल लिया (सप्लायर) · m = पैसा मिला / पैसा दिया
 class KEntry {
@@ -56,6 +57,8 @@ class KCustomer {
   List<Map<String, dynamic>> rems; // याद: {t: कब (ms), m: संदेश}
   Map<String, String> x; // firm, phone2, email, addr, gst
   double limit; // उधार सीमा (0 = नहीं)
+  bool pin = false, watch = false; // ऊपर टिका · नज़र में
+  String flag = '', badge = ''; // झंडा: r/y/g · बैज: vip/bad/stop
   KCustomer(this.id, this.name, this.phone,
       {this.cat = 'c', List<String>? alias, this.promise = 0, this.remind = 0, List<KEntry>? entries, List<Map<String, dynamic>>? rems, Map<String, String>? x, this.limit = 0})
       : alias = alias ?? [],
@@ -92,9 +95,9 @@ class KCustomer {
     return l.isEmpty ? null : l.first;
   }
 
-  String get uLabel => supplier ? 'माल लिया' : 'उधार दिया';
-  String get mLabel => supplier ? 'पैसा दिया' : 'पैसा मिला';
-  String get uShort => supplier ? 'माल' : 'उधार';
+  String get uLabel => supplier ? L('माल लिया', 'Goods taken') : L('उधार दिया', 'Credit given');
+  String get mLabel => supplier ? L('पैसा दिया', 'Paid') : L('पैसा मिला', 'Received');
+  String get uShort => supplier ? L('माल', 'goods') : L('उधार', 'credit');
   String get mShort => supplier ? 'दिए' : 'मिले';
 
   Map<String, dynamic> toJson() => {
@@ -109,6 +112,10 @@ class KCustomer {
         'rem': rems,
         'x': x,
         'lim': limit,
+        if (pin) 'pin': true,
+        if (watch) 'wt': true,
+        if (flag.isNotEmpty) 'fl': flag,
+        if (badge.isNotEmpty) 'bg': badge,
       };
   static KCustomer from(Map m) => KCustomer(
         '${m['id']}',
@@ -125,7 +132,11 @@ class KCustomer {
         ],
         x: {for (final e in ((m['x'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'},
         limit: (m['lim'] as num?)?.toDouble() ?? 0,
-      );
+      )
+        ..pin = m['pin'] == true
+        ..watch = m['wt'] == true
+        ..flag = '${m['fl'] ?? ''}'
+        ..badge = '${m['bg'] ?? ''}';
 }
 
 /// UPI से आया पैसा जो अभी किसी खाते से नहीं जुड़ा
@@ -138,6 +149,10 @@ class KPending {
 class Khata {
   List<KCustomer> list = [];
   List<(String, String)> cats = [('c', 'ग्राहक'), ('s', 'सप्लायर')];
+  Map<String, String> catImg = {}; // श्रेणी → फ़ोटो
+
+  /// दिखाने वाला नाम (हिंदी / English)
+  String catName(String id, String n) => id == 'c' && n == 'ग्राहक' ? L('ग्राहक', 'Customers') : (id == 's' && n == 'सप्लायर' ? L('सप्लायर', 'Suppliers') : n);
   int seen = 0; // इस समय तक के भुगतान देख लिए
   Set<String> done = {}; // जोड़े/छोड़े गए भुगतान
   List<KPending> pending = [];
@@ -172,10 +187,22 @@ class Khata {
       k.list = [for (final m in (jsonDecode(p.getString('khata') ?? '[]') as List)) KCustomer.from(m as Map)];
     } catch (_) {}
     try {
-      final c = jsonDecode(p.getString('khataCats') ?? '[]') as List;
-      for (final m in c) {
-        final id = '${m['id']}';
-        if (!k.cats.any((e) => e.$1 == id)) k.cats.add((id, '${m['n']}'));
+      final c2 = p.getString('khataCats2');
+      if (c2 != null) {
+        // पूरा क्रम (आगे-पीछे किया हुआ) + फ़ोटो
+        final l = jsonDecode(c2) as List;
+        k.cats = [for (final m in l) ('${m['id']}', '${m['n']}')];
+        for (final m in l) {
+          if ('${m['img'] ?? ''}'.isNotEmpty) k.catImg['${m['id']}'] = '${m['img']}';
+        }
+        if (!k.cats.any((e) => e.$1 == 'c')) k.cats.insert(0, ('c', 'ग्राहक'));
+        if (!k.cats.any((e) => e.$1 == 's')) k.cats.insert(1, ('s', 'सप्लायर'));
+      } else {
+        final c = jsonDecode(p.getString('khataCats') ?? '[]') as List;
+        for (final m in c) {
+          final id = '${m['id']}';
+          if (!k.cats.any((e) => e.$1 == id)) k.cats.add((id, '${m['n']}'));
+        }
       }
     } catch (_) {}
     k.seen = p.getInt('khataSeen') ?? DateTime.now().millisecondsSinceEpoch;
@@ -188,7 +215,8 @@ class Khata {
   Future<void> save() async {
     final p = await SharedPreferences.getInstance();
     await p.setString('khata', jsonEncode(list.map((c) => c.toJson()).toList()));
-    await p.setString('khataCats', jsonEncode([for (final c in cats.skip(2)) {'id': c.$1, 'n': c.$2}]));
+    await p.setString('khataCats', jsonEncode([for (final c in cats.where((c) => c.$1 != 'c' && c.$1 != 's')) {'id': c.$1, 'n': c.$2}]));
+    await p.setString('khataCats2', jsonEncode([for (final c in cats) {'id': c.$1, 'n': c.$2, if (catImg[c.$1] != null) 'img': catImg[c.$1]}]));
     await p.setInt('khataSeen', seen);
     final d = done.toList();
     await p.setStringList('khataDone', d.length > 300 ? d.sublist(d.length - 300) : d);

@@ -12,6 +12,7 @@ import 'backup.dart';
 import 'khata_data.dart';
 import 'pin.dart';
 import 'sheet.dart';
+import 'lang.dart';
 import 'khata_more.dart';
 import 'native.dart';
 import 'theme.dart';
@@ -37,8 +38,8 @@ bool _same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && 
 String _dayChip(DateTime t) {
   final n = DateTime.now();
   final days = DateTime(n.year, n.month, n.day).difference(DateTime(t.year, t.month, t.day)).inDays;
-  if (days == 0) return 'आज';
-  if (days == 1) return 'कल';
+  if (days == 0) return L('आज', 'Today');
+  if (days == 1) return L('कल', 'Yesterday');
   return _dy(t);
 }
 
@@ -63,7 +64,7 @@ class KhataScreen extends StatefulWidget {
 class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
   Khata k = Khata();
   bool ready = false;
-  String tab = 'c';
+  String tab = 'all';
   bool searching = false;
   String q = '';
   String sort = 'recent';
@@ -90,6 +91,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _load() async {
+    await Lang.load();
     final nk = await Khata.load();
     if (!mounted) return;
     setState(() {
@@ -132,7 +134,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
           appBar: AppBar(
             backgroundColor: B.ink,
             automaticallyImplyLeading: false,
-            title: Text('नया खाता', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
+            title: Text(L('नया खाता', 'New account'), style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
             actions: [closeX(c)],
           ),
           body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
@@ -153,17 +155,17 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                 child: Row(children: [
                   Icon(Icons.contacts_outlined, color: B.gold2),
                   const SizedBox(width: 10),
-                  Expanded(child: Text('फ़ोन के संपर्क से चुनें', style: TextStyle(color: B.txt, fontWeight: FontWeight.w600))),
+                  Expanded(child: Text(L('फ़ोन के संपर्क से चुनें', 'Pick from phone contacts'), style: TextStyle(color: B.txt, fontWeight: FontWeight.w600))),
                   Icon(Icons.chevron_right_rounded, color: B.dim),
                 ]),
               ),
             ),
             const SizedBox(height: 14),
-            TextField(controller: nC, autofocus: name.isEmpty, style: TextStyle(color: B.txt), decoration: const InputDecoration(labelText: 'नाम', hintText: 'जैसे रमेश किराना')),
+            TextField(controller: nC, autofocus: name.isEmpty, style: TextStyle(color: B.txt), decoration: InputDecoration(labelText: L('नाम', 'Name'), hintText: L('जैसे रमेश किराना', 'e.g. Ramesh Kirana'))),
             const SizedBox(height: 10),
-            TextField(controller: pC, keyboardType: TextInputType.phone, style: TextStyle(color: B.txt), decoration: const InputDecoration(labelText: 'मोबाइल नंबर (WhatsApp के लिए)')),
+            TextField(controller: pC, keyboardType: TextInputType.phone, style: TextStyle(color: B.txt), decoration: InputDecoration(labelText: L('मोबाइल नंबर (WhatsApp के लिए)', 'Mobile number (for WhatsApp)'))),
             const SizedBox(height: 14),
-            Text('श्रेणी', style: TextStyle(color: B.dim, fontSize: 12.5)),
+            Text(L('श्रेणी', 'Category'), style: TextStyle(color: B.dim, fontSize: 12.5)),
             const SizedBox(height: 6),
             _catChips(cat, (v) => set(() => cat = v)),
             const SizedBox(height: 20),
@@ -172,7 +174,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
               child: FilledButton(
                 onPressed: () => Navigator.pop(c, nC.text.trim().isNotEmpty),
                 style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                child: const Text('✓ खाता जोड़ें', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                child: Text(L('✓ खाता जोड़ें', '✓ Add account'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
               ),
             ),
           ]),
@@ -196,11 +198,11 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
         title: Text(title, style: TextStyle(color: B.gold2)),
         content: TextField(controller: c, autofocus: true, style: TextStyle(color: B.txt), decoration: InputDecoration(hintText: hint)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: Text('रद्द करें', style: TextStyle(color: B.dim))),
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(L('रद्द करें', 'Cancel'), style: TextStyle(color: B.dim))),
           FilledButton(
             onPressed: () => Navigator.pop(d, c.text.trim().isNotEmpty),
             style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold),
-            child: const Text('सेव'),
+            child: Text(L('सेव', 'Save')),
           ),
         ],
       ),
@@ -209,7 +211,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _addCat() async {
-    final n = await _ask('नई श्रेणी', 'जैसे कारीगर, रिश्तेदार, स्टाफ़');
+    final n = await _ask(L('नई श्रेणी', 'New category'), L('जैसे कारीगर, रिश्तेदार, स्टाफ़', 'e.g. Workers, Relatives, Staff'));
     if (n == null) return;
     final id = 'x${DateTime.now().millisecondsSinceEpoch}';
     setState(() {
@@ -219,43 +221,9 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
     await k.save();
   }
 
-  Future<void> _catMenu(String id, String name) async {
-    if (id == 'c' || id == 's' || id == 'due' || id == 'rem') return;
-    final used = k.list.any((c) => c.cat == id);
-    final r = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: B.panel,
-      builder: (s) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: Icon(Icons.edit_outlined, color: B.gold2), title: Text('"$name" का नाम बदलें', style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(s, 'r')),
-          ListTile(
-            leading: Icon(Icons.delete_outline_rounded, color: used ? B.dim : _red),
-            title: Text(used ? 'पहले इसके खाते दूसरी श्रेणी में ले जाएँ' : 'श्रेणी हटाएँ', style: TextStyle(color: used ? B.dim : _red)),
-            onTap: used ? null : () => Navigator.pop(s, 'd'),
-          ),
-        ]),
-      ),
-    );
-    if (r == 'd') {
-      setState(() {
-        k.cats.removeWhere((c) => c.$1 == id);
-        tab = 'c';
-      });
-      await k.save();
-    }
-    if (r == 'r') {
-      final n = await _ask('नया नाम', name, init: name);
-      if (n != null) {
-        final i = k.cats.indexWhere((e) => e.$1 == id);
-        setState(() => k.cats[i] = (id, n));
-        await k.save();
-      }
-    }
-  }
-
   // ───── बोलकर: "रमेश 500 उधार" ─────
   Future<void> _voice() async {
-    final heard = await listenOnce(context, stt, hint: 'बोलिए… जैसे "रमेश 500 उधार"', sub: 'या "सुनीता ने 200 दिए"');
+    final heard = await listenOnce(context, stt, hint: L('बोलिए… जैसे "रमेश 500 उधार"', 'Speak… e.g. "Ramesh 500 credit"'), sub: L('या "सुनीता ने 200 दिए"', 'or "Sunita gave 200"'));
     if (heard == null || heard.isEmpty || !mounted) return;
     final v = VoiceEntry.parse(heard);
     if (v == null) {
@@ -286,7 +254,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
       backgroundColor: B.panel,
       builder: (s) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final o in [('recent', 'हाल के लेन-देन पहले'), ('big', 'ज़्यादा बाकी पहले'), ('name', 'नाम से')])
+          for (final o in [('recent', L('हाल के लेन-देन पहले', 'Recent first')), ('big', L('ज़्यादा बाकी पहले', 'Highest due first')), ('name', L('नाम से', 'By name'))])
             ListTile(
               title: Text(o.$2, style: TextStyle(color: B.txt)),
               trailing: sort == o.$1 ? Icon(Icons.check_rounded, color: B.gold2) : null,
@@ -295,7 +263,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
           Divider(color: B.line),
           ListTile(
             leading: Icon(Icons.notifications_active_outlined, color: B.gold2),
-            title: Text('पुराने बाकी — सबको एक साथ याद', style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
+            title: Text(L('पुराने बाकी — सबको एक साथ याद', 'Old dues — remind everyone at once'), style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
             onTap: () => Navigator.pop(s, 'bulk'),
           ),
         ]),
@@ -319,9 +287,14 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
     final nSup = k.list.where((c) => c.supplier).length;
     final dueCount = k.list.where(_isDue).length;
     final remCount = k.todayRem.length;
-    var list = k.list.where((c) => tab == 'due' ? _isDue(c) : (tab == 'rem' ? c.upcoming.isNotEmpty : c.cat == tab)).toList();
-    if (q.isNotEmpty) list = k.list.where((c) => c.name.toLowerCase().contains(q.toLowerCase()) || c.phone.contains(q)).toList();
+    final watchN = k.list.where((c) => c.watch).length;
+    if (tab == 'watch' && watchN == 0) tab = 'all';
+    var list = k.list
+        .where((c) => tab == 'all' ? true : (tab == 'due' ? _isDue(c) : (tab == 'rem' ? c.upcoming.isNotEmpty : (tab == 'watch' ? c.watch : c.cat == tab))))
+        .toList();
+    if (q.isNotEmpty) list = k.list.where((c) => c.name.toLowerCase().contains(q.toLowerCase()) || c.phone.contains(q) || c.alias.any((a) => a.toLowerCase().contains(q.toLowerCase()))).toList();
     list.sort((a, b) {
+      if (a.pin != b.pin) return a.pin ? -1 : 1; // पिन वाले ऊपर
       if (sort == 'big') return b.bal.abs().compareTo(a.bal.abs());
       if (sort == 'name') return a.name.compareTo(b.name);
       return b.last.compareTo(a.last);
@@ -329,10 +302,31 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: B.ink,
-        title: Text('खाता', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
+        title: Text(L('खाता', 'Khata'), style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
         actions: [
+          // हिंदी ⇄ English
+          GestureDetector(
+            onTap: () async {
+              await Lang.set(!Lang.en.value);
+              setState(() {});
+            },
+            child: Container(
+              margin: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: B.goldDeep, width: 1.3)),
+              clipBehavior: Clip.antiAlias,
+              child: Row(children: [
+                for (final o in [(false, 'हिं'), (true, 'EN')])
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    alignment: Alignment.center,
+                    color: Lang.en.value == o.$1 ? B.goldDeep : Colors.transparent,
+                    child: Text(o.$2, style: TextStyle(color: Lang.en.value == o.$1 ? Colors.white : B.gold2, fontWeight: FontWeight.w800, fontSize: 12.5)),
+                  ),
+              ]),
+            ),
+          ),
           IconButton(
-            tooltip: 'बैकअप',
+            tooltip: L('बैकअप', 'Backup'),
             icon: Icon(Icons.cloud_upload_outlined, color: B.gold2),
             onPressed: () => openSheet(context, const BackupScreen()),
           ),
@@ -347,9 +341,9 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                 decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: B.line)),
                 child: Column(children: [
                   Row(children: [
-                    Expanded(child: _sumBox('आपको लेने हैं', k.lene, _red)),
+                    Expanded(child: _sumBox(L('आपको लेने हैं', 'You will get'), k.lene, _red)),
                     Container(width: 1, height: 42, color: B.line, margin: const EdgeInsets.symmetric(horizontal: 12)),
-                    Expanded(child: _sumBox('आपको देने हैं', k.dene, _green)),
+                    Expanded(child: _sumBox(L('आपको देने हैं', 'You will give'), k.dene, _green)),
                   ]),
                   Divider(color: B.line, height: 18),
                   Row(children: [
@@ -366,9 +360,11 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                 child: Row(children: [
                   Expanded(
                     child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(14, 10, 4, 8), children: [
-                      for (final c in k.cats) _tab(c.$1, c.$2),
-                      _tab('rem', '🔔 याद', badge: remCount),
-                      _tab('due', 'आज वसूली', badge: dueCount),
+                      _tab('all', L('सभी', 'All'), count: k.list.length),
+                      for (final c in k.cats) _tab(c.$1, k.catName(c.$1, c.$2), img: k.catImg[c.$1]),
+                      if (watchN > 0) _tab('watch', L('👁 नज़र में', '👁 Watchlist'), count: watchN),
+                      _tab('rem', L('🔔 याद', '🔔 Reminders'), badge: remCount),
+                      _tab('due', L('आज वसूली', 'Due today'), badge: dueCount),
                       GestureDetector(
                         onTap: _addCat,
                         child: Container(
@@ -405,7 +401,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                     autofocus: true,
                     onChanged: (v) => setState(() => q = v.trim()),
                     style: TextStyle(color: B.txt),
-                    decoration: InputDecoration(hintText: 'नाम या नंबर से खोजें (सारी श्रेणियों में)', isDense: true, prefixIcon: Icon(Icons.search_rounded, color: B.dim)),
+                    decoration: InputDecoration(hintText: L('नाम या नंबर से खोजें (सारी श्रेणियों में)', 'Search name or number (all categories)'), isDense: true, prefixIcon: Icon(Icons.search_rounded, color: B.dim)),
                   ),
                 ),
               for (final p in k.pending) _pendingCard(p),
@@ -413,11 +409,14 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(30, 50, 30, 0),
                   child: Text(
-                      tab == 'rem' ? 'किसी की याद नहीं लगी।\nग्राहक के हिसाब में 🔔 दबाकर तारीख़ें चुनें।' : tab == 'due' ? 'आज किसी से वसूली नहीं।\nग्राहक के हिसाब में "तारीख़" लगाएँ, उस दिन यहाँ दिखेगा।' : 'अभी कोई खाता नहीं।\nनीचे "जोड़ें" दबाएँ, या "बोलो" दबाकर कहें "रमेश 500 उधार"।',
+                      tab == 'rem' ? L('किसी की याद नहीं लगी।\nग्राहक के हिसाब में 🔔 दबाकर तारीख़ें चुनें।', 'No reminders set.\nTap 🔔 in a customer\'s ledger to pick dates.') : tab == 'due' ? L('आज किसी से वसूली नहीं।\nग्राहक के हिसाब में "तारीख़" लगाएँ, उस दिन यहाँ दिखेगा।', 'Nothing to collect today.\nSet a date in a customer\'s ledger to see it here.') : L('अभी कोई खाता नहीं।\nनीचे "जोड़ें" दबाएँ, या "बोलो" दबाकर कहें "रमेश 500 उधार"।', 'No accounts yet.\nTap "Add" below, or tap "Speak" and say "Ramesh 500 credit".'),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: B.dim, height: 1.6)),
                 ),
-              for (final c in list) _row(c),
+              if (list.any((c) => c.pin)) _secHead(L('📌 ऊपर टिके', '📌 PINNED')),
+              for (final c in list.where((c) => c.pin)) _row(c),
+              if (list.any((c) => c.pin) && list.any((c) => !c.pin)) _secHead(L('बाकी सब', 'OTHERS')),
+              for (final c in list.where((c) => !c.pin)) _row(c),
             ]),
       bottomNavigationBar: !ready
           ? null
@@ -425,10 +424,10 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
                 child: Row(children: [
-                  Expanded(child: _halfBtn(Icons.mic_none_rounded, 'बोलो', _voice, gold: false)),
+                  Expanded(child: _halfBtn(Icons.mic_none_rounded, L('बोलो', 'Speak'), _voice, gold: false)),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: _halfBtn(Icons.person_add_alt_1_outlined, tab == 's' ? 'सप्लायर जोड़ें' : 'ग्राहक जोड़ें', () async {
+                    child: _halfBtn(Icons.person_add_alt_1_outlined, tab == 's' ? L('सप्लायर जोड़ें', 'Add supplier') : L('ग्राहक जोड़ें', 'Add customer'), () async {
                       final c = await _addCustomer();
                       if (c != null && mounted) {
                         await openSheet(context, CustomerScreen(c: c, k: k), h: 0.97);
@@ -461,11 +460,16 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
         ),
       );
 
-  Widget _tab(String id, String name, {int badge = 0}) {
+  Widget _secHead(String t) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+        child: Text(t, style: TextStyle(color: B.dim, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
+      );
+
+  Widget _tab(String id, String name, {int badge = 0, int count = -1, String? img}) {
     final on = tab == id && q.isEmpty;
     return GestureDetector(
       onTap: () => setState(() => tab = id),
-      onLongPress: () => _catMenu(id, name),
+      onLongPress: _catManager,
       child: Container(
         margin: const EdgeInsets.only(right: 6),
         padding: const EdgeInsets.symmetric(horizontal: 13),
@@ -476,7 +480,10 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
           border: Border.all(color: on ? B.goldDeep : B.line, width: 1.2),
         ),
         child: Row(children: [
+          if (img != null && File(img).existsSync())
+            Padding(padding: const EdgeInsets.only(right: 6), child: ClipOval(child: Image.file(File(img), width: 20, height: 20, fit: BoxFit.cover))),
           Text(name, style: TextStyle(color: on ? B.gold2 : B.txt, fontWeight: FontWeight.w600, fontSize: 12.5)),
+          if (count >= 0) Padding(padding: const EdgeInsets.only(left: 4), child: Text('$count', style: TextStyle(color: B.dim, fontSize: 11))),
           if (badge > 0)
             Container(
               margin: const EdgeInsets.only(left: 5),
@@ -510,7 +517,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
             FilledButton(
               onPressed: () => _assign(p),
               style: FilledButton.styleFrom(backgroundColor: _green, foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
-              child: const Text('ग्राहक चुनें'),
+              child: Text(L('ग्राहक चुनें', 'Choose customer')),
             ),
             const SizedBox(width: 8),
             TextButton(
@@ -518,7 +525,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
                 await k.skip(p);
                 setState(() {});
               },
-              child: Text('किसी खाते का नहीं', style: TextStyle(color: B.dim)),
+              child: Text(L('किसी खाते का नहीं', 'Not from any account'), style: TextStyle(color: B.dim)),
             ),
           ]),
         ]),
@@ -531,7 +538,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
       backgroundColor: B.panel,
       builder: (sc) => SafeArea(
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(12), children: [
-          Padding(padding: const EdgeInsets.all(8), child: Text('किसने भेजे?', style: TextStyle(color: B.gold2, fontSize: 16, fontWeight: FontWeight.w700))),
+          Padding(padding: const EdgeInsets.all(8), child: Text(L('किसने भेजे?', 'Who sent it?'), style: TextStyle(color: B.gold2, fontSize: 16, fontWeight: FontWeight.w700))),
           for (final c in dues)
             ListTile(
               leading: _avatar(c.name, size: 36),
@@ -549,29 +556,282 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('✓ ${c.name} के खाते में ${rs(p.tx.amt)} जुड़ गए। अगली बार अपने आप पहचान लेगा।')));
   }
 
+  Color? _flagColor(String f) => switch (f) { 'r' => const Color(0xFFD9433A), 'y' => const Color(0xFFE09A1B), 'g' => const Color(0xFF2F9E5F), _ => null };
+
+  Widget _badgeChip(String b) {
+    final (t, bg, fg) = switch (b) {
+      'vip' => (L('★ प्रीमियम', '★ Premium'), const Color(0xFFF0D999), const Color(0xFF3A2806)),
+      'bad' => (L('⚠ भरोसा नहीं', '⚠ Not trusted'), const Color(0xFFFDE3DF), const Color(0xFFB3321F)),
+      'stop' => (L('⛔ उधार बंद', '⛔ No credit'), const Color(0xFFE9E4DA), const Color(0xFF5A4E3A)),
+      _ => ('', Colors.transparent, Colors.transparent),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+      child: Text(t, style: TextStyle(color: fg, fontSize: 9.5, fontWeight: FontWeight.w800)),
+    );
+  }
+
+  /// ग्राहक पर लंबा दबाया: पिन · नज़र · झंडा · बैज
+  Future<void> _custMenu(KCustomer c) async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: B.panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (s) => StatefulBuilder(builder: (s, set) {
+        Future<void> upd(void Function() f) async {
+          set(f);
+          await k.save();
+          if (mounted) setState(() {});
+        }
+
+        Widget pick(List<(String, String, Color)> o, String cur, void Function(String) on) => Row(children: [
+              for (final x in o)
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => upd(() => on(x.$1)),
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: cur == x.$1 ? B.gold.withValues(alpha: 0.18) : B.panel2,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: cur == x.$1 ? B.goldDeep : B.line, width: cur == x.$1 ? 1.5 : 1),
+                      ),
+                      child: Text(x.$2, textAlign: TextAlign.center, style: TextStyle(color: x.$3, fontWeight: FontWeight.w800, fontSize: 11.5)),
+                    ),
+                  ),
+                ),
+            ]);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Center(child: Container(width: 42, height: 4.5, decoration: BoxDecoration(color: B.line, borderRadius: BorderRadius.circular(3)))),
+              const SizedBox(height: 10),
+              Row(children: [
+                _avatar(c.name, size: 38),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(c.name, style: TextStyle(color: B.txt, fontWeight: FontWeight.w800, fontSize: 16)),
+                    Text('${rs(c.bal.abs())} ${c.bal >= 0 ? L('लेने हैं', 'to get') : L('देने हैं', 'to give')}', style: TextStyle(color: B.dim, fontSize: 12)),
+                  ]),
+                ),
+                closeX(s),
+              ]),
+              const SizedBox(height: 6),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: c.pin,
+                activeColor: const Color(0xFF2F9E5F),
+                secondary: Icon(Icons.push_pin_outlined, color: B.gold2),
+                title: Text(L('ऊपर पिन करें', 'Pin to top'), style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
+                subtitle: Text(L('लिस्ट में हमेशा सबसे ऊपर', 'Always at the top of the list'), style: TextStyle(color: B.dim, fontSize: 12)),
+                onChanged: (v) => upd(() => c.pin = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: c.watch,
+                activeColor: const Color(0xFF2F9E5F),
+                secondary: Icon(Icons.visibility_outlined, color: B.gold2),
+                title: Text(L('नज़र में रखें (वॉचलिस्ट)', 'Watchlist'), style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
+                subtitle: Text(L('"नज़र में" टैब में अलग दिखेगा', 'Shows in the "Watchlist" tab'), style: TextStyle(color: B.dim, fontSize: 12)),
+                onChanged: (v) => upd(() => c.watch = v),
+              ),
+              const SizedBox(height: 6),
+              Text(L('झंडा', 'Flag'), style: TextStyle(color: B.dim, fontSize: 12, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              pick([('', L('कोई नहीं', 'None'), B.txt), ('r', L('⚑ लाल', '⚑ Red'), const Color(0xFFD9433A)), ('y', L('⚑ पीला', '⚑ Yellow'), const Color(0xFFE09A1B)), ('g', L('⚑ हरा', '⚑ Green'), const Color(0xFF2F9E5F))],
+                  c.flag, (v) => c.flag = v),
+              const SizedBox(height: 12),
+              Text(L('बैज', 'Badge'), style: TextStyle(color: B.dim, fontSize: 12, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              pick([
+                ('', L('कोई नहीं', 'None'), B.txt),
+                ('vip', L('★ प्रीमियम', '★ Premium'), B.gold2),
+                ('bad', L('⚠ भरोसा नहीं', '⚠ Not trusted'), const Color(0xFFD9433A)),
+                ('stop', L('⛔ उधार बंद', '⛔ No credit'), B.dim),
+              ], c.badge, (v) => c.badge = v),
+              const SizedBox(height: 8),
+            ]),
+          ),
+        );
+      }),
+    );
+  }
+
+  /// श्रेणियाँ सजाएँ: आगे-पीछे · नाम · फ़ोटो · हटाएँ · नई
+  Future<void> _catManager() async {
+    await openSheet(
+      context,
+      StatefulBuilder(builder: (s, set) {
+        Future<void> edit(int i) async {
+          final c = k.cats[i];
+          final used = k.list.any((x) => x.cat == c.$1);
+          final fixed = c.$1 == 'c' || c.$1 == 's';
+          final r = await showModalBottomSheet<String>(
+            context: s,
+            backgroundColor: B.panel,
+            builder: (b) => SafeArea(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ListTile(leading: Icon(Icons.edit_outlined, color: B.gold2), title: Text(L('नाम बदलें', 'Rename'), style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(b, 'r')),
+                ListTile(leading: Icon(Icons.photo_library_outlined, color: B.gold2), title: Text(L('फ़ोटो लगाएँ', 'Set photo'), style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(b, 'p')),
+                if (k.catImg[c.$1] != null)
+                  ListTile(leading: Icon(Icons.hide_image_outlined, color: B.dim), title: Text(L('फ़ोटो हटाएँ', 'Remove photo'), style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(b, 'x')),
+                if (!fixed)
+                  ListTile(
+                    leading: Icon(Icons.delete_outline_rounded, color: used ? B.dim : _red),
+                    title: Text(used ? L('पहले इसके खाते दूसरी श्रेणी में ले जाएँ', 'First move its accounts to another category') : L('श्रेणी हटाएँ', 'Delete category'),
+                        style: TextStyle(color: used ? B.dim : _red)),
+                    onTap: used ? null : () => Navigator.pop(b, 'd'),
+                  ),
+              ]),
+            ),
+          );
+          if (r == 'r') {
+            final n = await _ask(L('नया नाम', 'New name'), c.$2, init: k.catName(c.$1, c.$2));
+            if (n != null) k.cats[i] = (c.$1, n);
+          } else if (r == 'p') {
+            final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 300, maxHeight: 300);
+            if (x != null) {
+              final dir = await getApplicationDocumentsDirectory();
+              final f = await File(x.path).copy('${dir.path}/kcat_${c.$1}_${DateTime.now().millisecondsSinceEpoch}.jpg');
+              k.catImg[c.$1] = f.path;
+            }
+          } else if (r == 'x') {
+            k.catImg.remove(c.$1);
+          } else if (r == 'd') {
+            k.cats.removeAt(i);
+            if (tab == c.$1) tab = 'all';
+          }
+          await k.save();
+          set(() {});
+          if (mounted) setState(() {});
+        }
+
+        return Scaffold(
+          backgroundColor: B.ink,
+          appBar: AppBar(
+            backgroundColor: B.ink,
+            automaticallyImplyLeading: false,
+            title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(L('श्रेणियाँ सजाएँ', 'Arrange categories'), style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700, fontSize: 17)),
+              Text(L('☰ पकड़कर ऊपर-नीचे करें = टैब में आगे-पीछे', 'Hold ☰ and drag = reorder tabs'), style: TextStyle(color: B.dim, fontSize: 11.5)),
+            ]),
+            actions: [closeX(s)],
+          ),
+          body: ReorderableListView.builder(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+            buildDefaultDragHandles: false,
+            itemCount: k.cats.length,
+            header: _mgrRow(Icons.folder_copy_outlined, L('सभी', 'All'), L('हमेशा पहले', 'always first'), null),
+            footer: Column(children: [
+              _mgrRow(Icons.notifications_none_rounded, L('याद · आज वसूली', 'Reminders · Due today'), L('अपने आप', 'automatic'), null),
+              const SizedBox(height: 6),
+              InkWell(
+                onTap: () async {
+                  await _addCat();
+                  set(() {});
+                },
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  height: 50,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: B.goldDeep)),
+                  child: Text(L('＋ नई श्रेणी', '＋ New category'), style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ]),
+            onReorder: (a, b) async {
+              if (b > a) b--;
+              final c = k.cats.removeAt(a);
+              k.cats.insert(b, c);
+              set(() {});
+              await k.save();
+              if (mounted) setState(() {});
+            },
+            itemBuilder: (_, i) {
+              final c = k.cats[i];
+              final img = k.catImg[c.$1];
+              return Container(
+                key: ValueKey(c.$1),
+                margin: const EdgeInsets.only(bottom: 7),
+                decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.line)),
+                child: ListTile(
+                  leading: Row(mainAxisSize: MainAxisSize.min, children: [
+                    ReorderableDragStartListener(index: i, child: Padding(padding: const EdgeInsets.only(right: 8), child: Icon(Icons.drag_indicator_rounded, color: B.dim))),
+                    Container(
+                      width: 36,
+                      height: 36,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(10)),
+                      child: img != null && File(img).existsSync()
+                          ? Image.file(File(img), fit: BoxFit.cover)
+                          : Icon(c.$1 == 's' ? Icons.local_shipping_outlined : (c.$1 == 'c' ? Icons.people_outline_rounded : Icons.folder_outlined), color: B.gold2, size: 19),
+                    ),
+                  ]),
+                  title: Text(k.catName(c.$1, c.$2), style: TextStyle(color: B.txt, fontWeight: FontWeight.w700)),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('${k.list.where((x) => x.cat == c.$1).length}', style: TextStyle(color: B.dim)),
+                    IconButton(onPressed: () => edit(i), icon: Icon(Icons.edit_outlined, color: B.gold2, size: 20)),
+                  ]),
+                ),
+              );
+            },
+          ),
+        );
+      }),
+      h: 0.9,
+    );
+    if (mounted) setState(() {});
+  }
+
+  Widget _mgrRow(IconData i, String t, String sub, Widget? trail) => Container(
+        margin: const EdgeInsets.only(bottom: 7),
+        decoration: BoxDecoration(color: B.panel.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(14), border: Border.all(color: B.line)),
+        child: ListTile(
+          leading: Container(width: 36, height: 36, decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(10)), child: Icon(i, color: B.dim, size: 19)),
+          title: Text(t, style: TextStyle(color: B.dim, fontWeight: FontWeight.w700)),
+          trailing: Text(sub, style: TextStyle(color: B.dim, fontSize: 12)),
+        ),
+      );
+
   Widget _row(KCustomer c) {
     final b = c.bal;
     final le = c.lastEntry;
     final sub = le == null
-        ? 'जोड़ा'
+        ? L('जोड़ा', 'Added')
         : le.del
             ? 'एंट्री हटाई · ${_ago(le.delAt)}'
             : '${rs(le.a)} ${le.k == 'u' ? c.uShort : c.mLabel} · ${_ago(le.t)}';
     final promise = c.promise > 0 && b > 0 ? ' · ${_d(DateTime.fromMillisecondsSinceEpoch(c.promise))} को देंगे' : '';
+    final fc = _flagColor(c.flag);
     return InkWell(
       onTap: () async {
         await openSheet(context, CustomerScreen(c: c, k: k), h: 0.97);
         setState(() {});
       },
+      onLongPress: () => _custMenu(c),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: B.line.withValues(alpha: 0.6)))),
+        decoration: BoxDecoration(
+          color: c.pin ? B.gold.withValues(alpha: B.dark ? 0.07 : 0.10) : null,
+          border: Border(bottom: BorderSide(color: B.line.withValues(alpha: 0.6)), left: BorderSide(color: fc ?? Colors.transparent, width: fc == null ? 0 : 4)),
+        ),
         child: Row(children: [
           remBadge(_avatar(c.name), c.upcoming.isNotEmpty),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(c.name, style: TextStyle(color: B.txt, fontSize: 15, fontWeight: FontWeight.w600)),
+              Row(children: [
+                Flexible(child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: B.txt, fontSize: 15, fontWeight: FontWeight.w600))),
+                if (fc != null) Padding(padding: const EdgeInsets.only(left: 5), child: Icon(Icons.flag_rounded, size: 15, color: fc)),
+                if (c.watch) Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Icons.visibility_outlined, size: 14, color: B.dim)),
+                if (c.badge.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 5), child: _badgeChip(c.badge)),
+              ]),
               Row(children: [
                 Icon(le == null ? Icons.person_outline_rounded : Icons.check_rounded, size: 13, color: B.dim),
                 const SizedBox(width: 3),
@@ -584,7 +844,7 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(rs(b.abs()), style: TextStyle(color: b > 0 ? _red : (b < 0 ? _green : B.dim), fontSize: 15.5, fontWeight: FontWeight.w800)),
-            Text(b > 0 ? 'लेने हैं' : (b < 0 ? 'देने हैं' : 'चुकता'), style: TextStyle(color: B.dim, fontSize: 11)),
+            Text(b > 0 ? L('लेने हैं', 'to get') : (b < 0 ? L('देने हैं', 'to give') : L('चुकता', 'Settled')), style: TextStyle(color: B.dim, fontSize: 11)),
           ]),
         ]),
       ),
@@ -593,10 +853,10 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
 }
 
 /// एक बार सुनें (बोलकर लिखना)
-Future<String?> listenOnce(BuildContext context, SpeechToText stt, {String hint = 'बोलिए…', String sub = ''}) async {
+Future<String?> listenOnce(BuildContext context, SpeechToText stt, {String hint = L('बोलिए…', 'Speak…'), String sub = ''}) async {
   final ok = await stt.initialize();
   if (!ok) {
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('माइक नहीं खुला — बोलो को माइक की अनुमति दें')));
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('माइक नहीं खुला — बोलो को माइक की अनुमति दें', 'Mic did not open — allow mic for Bolo'))));
     return null;
   }
   if (!context.mounted) return null;
@@ -652,17 +912,17 @@ Future<List<String>> pickPhotos(BuildContext context) async {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.all(8), child: Text('फ़ोटो जोड़ें', style: TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 16))),
+          Padding(padding: const EdgeInsets.all(8), child: Text(L('फ़ोटो जोड़ें', 'Add photo'), style: TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 16))),
           ListTile(
             leading: CircleAvatar(backgroundColor: B.panel2, child: Icon(Icons.photo_camera_outlined, color: B.gold2)),
-            title: Text('कैमरे से खींचें', style: TextStyle(color: B.txt)),
-            subtitle: Text('बिल, माल या कपड़े की फ़ोटो अभी', style: TextStyle(color: B.dim)),
+            title: Text(L('कैमरे से खींचें', 'Take with camera'), style: TextStyle(color: B.txt)),
+            subtitle: Text(L('बिल, माल या कपड़े की फ़ोटो अभी', 'Bill, goods or cloth photo now'), style: TextStyle(color: B.dim)),
             onTap: () => Navigator.pop(s, 'cam'),
           ),
           ListTile(
             leading: CircleAvatar(backgroundColor: B.panel2, child: Icon(Icons.photo_library_outlined, color: B.gold2)),
-            title: Text('गैलरी से चुनें', style: TextStyle(color: B.txt)),
-            subtitle: Text('एक साथ कई फ़ोटो', style: TextStyle(color: B.dim)),
+            title: Text(L('गैलरी से चुनें', 'Choose from gallery'), style: TextStyle(color: B.txt)),
+            subtitle: Text(L('एक साथ कई फ़ोटो', 'Many photos at once'), style: TextStyle(color: B.dim)),
             onTap: () => Navigator.pop(s, 'gal'),
           ),
         ]),
@@ -750,7 +1010,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final w = await Wallet.load();
     final u = w.cur;
     if (u == null) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('पहले "QR और पैसे" में अपनी UPI ID जोड़ें')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('पहले "QR और पैसे" में अपनी UPI ID जोड़ें', 'First add your UPI ID in "QR & Money"'))));
       return;
     }
     final amt = c.bal > 0 ? c.bal.round() : 0;
@@ -769,7 +1029,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     }
 
     text(u.name.isEmpty ? 'मेरी दुकान' : u.name, 50, 40);
-    text(amt > 0 ? '₹ $amt' : 'रकम ग्राहक भरेगा', 110, amt > 0 ? 64 : 32);
+    text(amt > 0 ? '₹ $amt' : L('रकम ग्राहक भरेगा', 'Customer enters amount'), 110, amt > 0 ? 64 : 32);
     cv.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(110, 220, 500, 500), const Radius.circular(28)), Paint()..color = Colors.white);
     final qp = QrPainter(data: data, version: QrVersions.auto, errorCorrectionLevel: QrErrorCorrectLevel.M);
     cv.save();
@@ -802,14 +1062,14 @@ class _CustomerScreenState extends State<CustomerScreen> {
       builder: (dc) => StatefulBuilder(
         builder: (dc, set) => AlertDialog(
           backgroundColor: B.panel,
-          title: Text('खाता बदलें', style: TextStyle(color: B.gold2)),
+          title: Text(L('खाता बदलें', 'Edit account'), style: TextStyle(color: B.gold2)),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              TextField(controller: nC, style: TextStyle(color: B.txt), decoration: const InputDecoration(labelText: 'नाम')),
+              TextField(controller: nC, style: TextStyle(color: B.txt), decoration: InputDecoration(labelText: L('नाम', 'Name'))),
               const SizedBox(height: 10),
-              TextField(controller: pC, keyboardType: TextInputType.phone, style: TextStyle(color: B.txt), decoration: const InputDecoration(labelText: 'मोबाइल नंबर')),
+              TextField(controller: pC, keyboardType: TextInputType.phone, style: TextStyle(color: B.txt), decoration: InputDecoration(labelText: L('मोबाइल नंबर', 'Mobile number'))),
               const SizedBox(height: 12),
-              Text('श्रेणी बदलें (ग्राहक / सप्लायर / आपकी श्रेणी)', style: TextStyle(color: B.dim, fontSize: 12.5)),
+              Text(L('श्रेणी बदलें (ग्राहक / सप्लायर / आपकी श्रेणी)', 'Change category (customer / supplier / yours)'), style: TextStyle(color: B.dim, fontSize: 12.5)),
               const SizedBox(height: 6),
               Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final ct in k.cats)
@@ -830,11 +1090,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dc, 'del'), child: Text('खाता हटाएँ', style: TextStyle(color: _red))),
+            TextButton(onPressed: () => Navigator.pop(dc, 'del'), child: Text(L('खाता हटाएँ', 'Delete account'), style: TextStyle(color: _red))),
             FilledButton(
               onPressed: () => Navigator.pop(dc, 'ok'),
               style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold),
-              child: const Text('सेव'),
+              child: Text(L('सेव', 'Save')),
             ),
           ],
         ),
@@ -848,17 +1108,17 @@ class _CustomerScreenState extends State<CustomerScreen> {
       setState(() {});
     }
     if (r == 'del' && mounted) {
-      if (!await Pin.ask(context, why: 'खाता हटाने के लिए')) return;
+      if (!await Pin.ask(context, why: L('खाता हटाने के लिए', 'to delete the account'))) return;
       if (!mounted) return;
       final sure = await showDialog<bool>(
         context: context,
         builder: (dc) => AlertDialog(
           backgroundColor: B.panel,
           title: Text('${c.name} का पूरा खाता हटाएँ?', style: TextStyle(color: B.txt)),
-          content: Text('इसके सारे लेन-देन भी हट जाएँगे।', style: TextStyle(color: B.dim)),
+          content: Text(L('इसके सारे लेन-देन भी हट जाएँगे।', 'All its entries will also be deleted.'), style: TextStyle(color: B.dim)),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('नहीं')),
-            TextButton(onPressed: () => Navigator.pop(dc, true), child: Text('हाँ, हटाएँ', style: TextStyle(color: _red))),
+            TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(L('नहीं', 'No'))),
+            TextButton(onPressed: () => Navigator.pop(dc, true), child: Text(L('हाँ, हटाएँ', 'Yes, delete'), style: TextStyle(color: _red))),
           ],
         ),
       );
@@ -871,6 +1131,21 @@ class _CustomerScreenState extends State<CustomerScreen> {
   }
 
   Future<void> _add(String kind) async {
+    if (kind == 'u' && c.badge == 'stop') {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          backgroundColor: B.panel,
+          title: Text(L('⛔ ये ग्राहक उधार बंद है', '⛔ Credit is stopped for this customer'), style: TextStyle(color: _red)),
+          content: Text(L('फिर भी उधार लिखें?', 'Write credit anyway?'), style: TextStyle(color: B.txt)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(L('नहीं', 'No'))),
+            TextButton(onPressed: () => Navigator.pop(d, true), child: Text(L('हाँ, लिखें', 'Yes, write'), style: TextStyle(color: _red))),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+    }
     final e = await openSheet<KEntry>(context, EntryPage(c: c, kind: kind), h: 0.9);
     if (e == null) return;
     final before = c.bal;
@@ -882,9 +1157,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
         context: context,
         builder: (d) => AlertDialog(
           backgroundColor: B.panel,
-          title: Text('⚠ उधार सीमा पार', style: TextStyle(color: _red)),
-          content: Text('${c.name} की सीमा ${rs(c.limit)} है।\nअब बाकी ${rs(c.bal)} हो गया${before <= c.limit ? '' : ' (पहले से ऊपर था)'}।', style: TextStyle(color: B.txt, height: 1.5)),
-          actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('ठीक है'))],
+          title: Text(L('⚠ उधार सीमा पार', '⚠ Credit limit crossed'), style: TextStyle(color: _red)),
+          content: Text('${c.name} की सीमा ${rs(c.limit)} है।\nअब बाकी ${rs(c.bal)} हो गया${before <= c.limit ? '' : L(' (पहले से ऊपर था)', ' (was already above)')}।', style: TextStyle(color: B.txt, height: 1.5)),
+          actions: [TextButton(onPressed: () => Navigator.pop(d), child: Text(L('ठीक है', 'OK')))],
         ),
       );
     }
@@ -915,7 +1190,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
       if (!e.del) run += (e.k == 'u' ? e.a : -e.a) * (c.supplier ? -1 : 1);
       rows.add(_bubble(e, run));
     }
-    final catName = k.cats.firstWhere((x) => x.$1 == c.cat, orElse: () => ('c', 'ग्राहक')).$2;
+    final catName = k.cats.firstWhere((x) => x.$1 == c.cat, orElse: () => ('c', L('ग्राहक', 'Customers'))).$2;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: B.ink,
@@ -935,7 +1210,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
           ]),
         ),
         actions: [
-          IconButton(tooltip: 'हिसाब PDF', onPressed: () => shareStatement(context, c), icon: Icon(Icons.picture_as_pdf_outlined, color: B.gold2)),
+          IconButton(tooltip: L('हिसाब PDF', 'Statement PDF'), onPressed: () => shareStatement(context, c), icon: Icon(Icons.picture_as_pdf_outlined, color: B.gold2)),
           IconButton(onPressed: _edit, icon: Icon(Icons.edit_outlined, color: B.gold2)),
           closeX(context),
         ],
@@ -968,7 +1243,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: Row(children: [
                             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(b >= 0 ? 'कुल बाकी (लेने हैं)' : 'कुल (देने हैं)', style: TextStyle(color: B.dim, fontSize: 11.5)),
+                              Text(b >= 0 ? L('कुल बाकी (लेने हैं)', 'Total due (to get)') : L('कुल (देने हैं)', 'Total (to give)'), style: TextStyle(color: B.dim, fontSize: 11.5)),
                               Text(rs(b.abs()), style: TextStyle(color: b > 0 ? _red : (b < 0 ? _green : B.dim), fontSize: 21, fontWeight: FontWeight.w800)),
                               if (c.upcoming.isNotEmpty)
                                 Text('🔔 याद: ${c.upcoming.take(3).map((r) => _d(DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt()))).join(', ')}', style: TextStyle(color: B.gold2, fontSize: 11))
@@ -1057,7 +1332,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
               const SizedBox(height: 4),
               Text(e.note, style: TextStyle(color: B.txt, fontSize: 13, decoration: e.del ? strike : null)),
             ],
-            if (e.auto) Text('UPI से अपने आप ✓', style: TextStyle(color: B.dim, fontSize: 11)),
+            if (e.auto) Text(L('UPI से अपने आप ✓', 'Auto from UPI ✓'), style: TextStyle(color: B.dim, fontSize: 11)),
             if (e.del)
               Padding(
                 padding: const EdgeInsets.only(top: 3),
@@ -1213,7 +1488,7 @@ class _EntryPageState extends State<EntryPage> {
   }
 
   Future<void> _mic() async {
-    final h = await listenOnce(context, stt, hint: 'बोलिए… जैसे "लहंगा कोटी 2 मीटर"');
+    final h = await listenOnce(context, stt, hint: L('बोलिए… जैसे "लहंगा कोटी 2 मीटर"', 'Speak… e.g. "Lehenga 2 metres"'));
     if (h != null && h.isNotEmpty) setState(() => noteC.text = noteC.text.isEmpty ? h : '${noteC.text} $h');
   }
 
@@ -1225,7 +1500,7 @@ class _EntryPageState extends State<EntryPage> {
   void _save() {
     final a = eval(expr) ?? 0;
     if (a <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('रकम डालें')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('रकम डालें', 'Enter amount'))));
       return;
     }
     final ed = widget.edit;
@@ -1287,7 +1562,7 @@ class _EntryPageState extends State<EntryPage> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(c.name, style: TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 15.5)),
-              Text(widget.edit != null ? 'एंट्री बदलें' : '${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'}',
+              Text(widget.edit != null ? L('एंट्री बदलें', 'Edit entry') : '${rs(c.bal.abs())} ${c.bal >= 0 ? L('बाकी', 'due') : L('देने हैं', 'to give')}',
                   style: TextStyle(color: widget.edit != null ? B.gold2 : _red, fontSize: 12)),
             ]),
           ),
@@ -1330,8 +1605,8 @@ class _EntryPageState extends State<EntryPage> {
               TextField(
                 controller: noteC,
                 style: TextStyle(color: B.txt, fontSize: 14),
-                decoration: const InputDecoration(
-                  hintText: 'नोट लिखें — जैसे "लहंगा कोटी 2 मीटर"',
+                decoration: InputDecoration(
+                  hintText: L('नोट लिखें — जैसे "लहंगा कोटी 2 मीटर"', 'Write a note — e.g. "Lehenga 2 metres"'),
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
@@ -1344,7 +1619,7 @@ class _EntryPageState extends State<EntryPage> {
             _field(
               Icons.event_outlined,
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('बिल की तारीख़', style: TextStyle(color: B.dim, fontSize: 11)),
+                Text(L('बिल की तारीख़', 'Bill date'), style: TextStyle(color: B.dim, fontSize: 11)),
                 Text(_dy(bill), style: TextStyle(color: B.txt, fontSize: 14)),
               ]),
               trail: Icon(Icons.chevron_right_rounded, color: B.gold2),
@@ -1353,7 +1628,7 @@ class _EntryPageState extends State<EntryPage> {
             _field(
               Icons.photo_camera_outlined,
               Row(children: [
-                Text('फ़ोटो जोड़ें', style: TextStyle(color: B.txt, fontSize: 14)),
+                Text(L('फ़ोटो जोड़ें', 'Add photo'), style: TextStyle(color: B.txt, fontSize: 14)),
                 const Spacer(),
                 for (int i = 0; i < photos.length && i < 4; i++)
                   Padding(
@@ -1369,7 +1644,7 @@ class _EntryPageState extends State<EntryPage> {
               trail: IconButton(onPressed: _addPhotos, icon: Icon(Icons.add_rounded, color: B.gold2)),
               onTap: _addPhotos,
             ),
-            if (photos.isNotEmpty) Text('फ़ोटो हटाने के लिए उसे दबाकर रखें', style: TextStyle(color: B.dim, fontSize: 11)),
+            if (photos.isNotEmpty) Text(L('फ़ोटो हटाने के लिए उसे दबाकर रखें', 'Long-press a photo to remove it'), style: TextStyle(color: B.dim, fontSize: 11)),
           ]),
         ),
         Container(
@@ -1378,7 +1653,7 @@ class _EntryPageState extends State<EntryPage> {
           child: SafeArea(
             top: false,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: GoldButton(widget.edit != null ? '✓ बदलाव सेव करें' : '✓ सेव करें', onTap: _save)),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: GoldButton(widget.edit != null ? L('✓ बदलाव सेव करें', '✓ Save changes') : L('✓ सेव करें', '✓ Save'), onTap: _save)),
               const SizedBox(height: 6),
               Row(children: [key('1'), key('2'), key('3'), key('⌫')]),
               Row(children: [key('4'), key('5'), key('6'), key('×')]),
@@ -1427,7 +1702,7 @@ class _EntryDetailState extends State<EntryDetail> {
   Future<bool> _pin(String why) => Pin.ask(context, why: why);
 
   Future<void> _editAll() async {
-    if (!await _pin('लेन-देन बदलने के लिए')) return;
+    if (!await _pin(L('लेन-देन बदलने के लिए', 'to edit the entry'))) return;
     if (!mounted) return;
     final r = await openSheet<KEntry>(context, EntryPage(c: c, edit: e), h: 0.9);
     if (r != null) {
@@ -1437,16 +1712,16 @@ class _EntryDetailState extends State<EntryDetail> {
   }
 
   Future<void> _editNote() async {
-    if (!await _pin('नोट बदलने के लिए')) return;
+    if (!await _pin(L('नोट बदलने के लिए', 'to change the note'))) return;
     if (!mounted) return;
     final t = TextEditingController(text: e.note);
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: B.panel,
-        title: Text('नोट बदलें', style: TextStyle(color: B.gold2)),
+        title: Text(L('नोट बदलें', 'Edit note'), style: TextStyle(color: B.gold2)),
         content: TextField(controller: t, autofocus: true, maxLines: 3, style: TextStyle(color: B.txt)),
-        actions: [FilledButton(onPressed: () => Navigator.pop(d, true), style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold), child: const Text('सेव'))],
+        actions: [FilledButton(onPressed: () => Navigator.pop(d, true), style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold), child: Text(L('सेव', 'Save')))],
       ),
     );
     if (ok == true && t.text.trim() != e.note) {
@@ -1458,7 +1733,7 @@ class _EntryDetailState extends State<EntryDetail> {
   }
 
   Future<void> _editDate() async {
-    if (!await _pin('तारीख़ बदलने के लिए')) return;
+    if (!await _pin(L('तारीख़ बदलने के लिए', 'to change the date'))) return;
     if (!mounted) return;
     final d = await showDatePicker(context: context, initialDate: e.billTime, firstDate: DateTime(2015), lastDate: DateTime.now());
     if (d == null || _same(d, e.billTime)) return;
@@ -1477,24 +1752,24 @@ class _EntryDetailState extends State<EntryDetail> {
   }
 
   Future<void> _removePhoto(int i) async {
-    if (!await _pin('फ़ोटो हटाने के लिए')) return;
+    if (!await _pin(L('फ़ोटो हटाने के लिए', 'to remove the photo'))) return;
     e.snapshot('फ़ोटो हटाई');
     setState(() => e.photos.removeAt(i));
     await k.save();
   }
 
   Future<void> _delete() async {
-    if (!await _pin('एंट्री हटाने के लिए')) return;
+    if (!await _pin(L('एंट्री हटाने के लिए', 'to delete the entry'))) return;
     if (!mounted) return;
     final sure = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: B.panel,
         title: Text('${rs(e.a)} वाली एंट्री हटाएँ?', style: TextStyle(color: B.txt)),
-        content: Text('हिसाब से निकल जाएगी, पर रिकॉर्ड में काटा लगकर दिखती रहेगी।', style: TextStyle(color: B.dim)),
+        content: Text(L('हिसाब से निकल जाएगी, पर रिकॉर्ड में काटा लगकर दिखती रहेगी।', 'It leaves the balance but stays in the record, struck out.'), style: TextStyle(color: B.dim)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('नहीं')),
-          TextButton(onPressed: () => Navigator.pop(d, true), child: Text('हटाएँ', style: TextStyle(color: _red))),
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(L('नहीं', 'No'))),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: Text(L('हटाएँ', 'Delete'), style: TextStyle(color: _red))),
         ],
       ),
     );
@@ -1507,7 +1782,7 @@ class _EntryDetailState extends State<EntryDetail> {
   }
 
   Future<void> _restore() async {
-    if (!await _pin('एंट्री वापस लाने के लिए')) return;
+    if (!await _pin(L('एंट्री वापस लाने के लिए', 'to restore the entry'))) return;
     e.snapshot('वापस लाई');
     e.del = false;
     await k.save();
@@ -1515,7 +1790,7 @@ class _EntryDetailState extends State<EntryDetail> {
   }
 
   Future<void> _move() async {
-    if (!await _pin('दूसरे खाते में ले जाने के लिए')) return;
+    if (!await _pin(L('दूसरे खाते में ले जाने के लिए', 'to move to another account'))) return;
     if (!mounted) return;
     var cat = c.cat;
     final to = await showModalBottomSheet<KCustomer>(
@@ -1528,7 +1803,7 @@ class _EntryDetailState extends State<EntryDetail> {
           child: SizedBox(
             height: MediaQuery.of(s).size.height * 0.6,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 6), child: Text('किस खाते में ले जाएँ?', style: TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 16))),
+              Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 6), child: Text(L('किस खाते में ले जाएँ?', 'Move to which account?'), style: TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 16))),
               SizedBox(
                 height: 44,
                 child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 14), children: [
@@ -1553,7 +1828,7 @@ class _EntryDetailState extends State<EntryDetail> {
                     ListTile(
                       leading: _avatar(x.name, size: 36),
                       title: Text(x.name, style: TextStyle(color: B.txt)),
-                      subtitle: Text('${rs(x.bal.abs())} ${x.bal >= 0 ? 'बाकी' : 'देने हैं'}', style: TextStyle(color: B.dim)),
+                      subtitle: Text('${rs(x.bal.abs())} ${x.bal >= 0 ? L('बाकी', 'due') : L('देने हैं', 'to give')}', style: TextStyle(color: B.dim)),
                       onTap: () => Navigator.pop(s, x),
                     ),
                 ]),
@@ -1623,7 +1898,7 @@ class _EntryDetailState extends State<EntryDetail> {
                 style: TextStyle(color: _red, fontWeight: FontWeight.w600)),
           ),
         const SizedBox(height: 8),
-        _sec('फ़ोटो', [
+        _sec(L('फ़ोटो', 'Photo'), [
           SizedBox(
             height: 70,
             child: ListView(scrollDirection: Axis.horizontal, children: [
@@ -1636,7 +1911,7 @@ class _EntryDetailState extends State<EntryDetail> {
                     decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: B.goldDeep)),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       Icon(Icons.add_a_photo_outlined, color: B.gold2, size: 20),
-                      Text('जोड़ें', style: TextStyle(color: B.gold2, fontSize: 11)),
+                      Text(L('जोड़ें', 'Add'), style: TextStyle(color: B.gold2, fontSize: 11)),
                     ]),
                   ),
                 ),
@@ -1667,15 +1942,15 @@ class _EntryDetailState extends State<EntryDetail> {
             ]),
           ),
         ]),
-        _sec('नोट', [Text(e.note.isEmpty ? '—' : e.note, style: TextStyle(color: B.txt, fontSize: 14, decoration: e.del ? strike : null))], action: e.del ? null : _editNote),
+        _sec(L('नोट', 'Note'), [Text(e.note.isEmpty ? '—' : e.note, style: TextStyle(color: B.txt, fontSize: 14, decoration: e.del ? strike : null))], action: e.del ? null : _editNote),
         _sec('', [
           _info(Icons.schedule_rounded, 'जोड़ा: ${_dy(e.time)}, ${hhmm(e.time)}'),
-          _info(Icons.event_outlined, 'बिल की तारीख़: ${_dy(e.billTime)}', trail: e.del ? null : 'बदलें', onTap: e.del ? null : _editDate),
-          if (!e.del) _info(Icons.lock_outline_rounded, 'लेन-देन बदलें', trail: 'कोड से', onTap: _editAll, gold: true),
-          if (!e.del) _info(Icons.swap_horiz_rounded, 'दूसरे खाते में ले जाएँ', trail: '›', onTap: _move, gold: true),
-          if (!e.del) _info(Icons.delete_outline_rounded, 'एंट्री हटाएँ', onTap: _delete, color: _red) else _info(Icons.restore_rounded, 'एंट्री वापस लाएँ', onTap: _restore, gold: true),
+          _info(Icons.event_outlined, 'बिल की तारीख़: ${_dy(e.billTime)}', trail: e.del ? null : L('बदलें', 'Edit'), onTap: e.del ? null : _editDate),
+          if (!e.del) _info(Icons.lock_outline_rounded, L('लेन-देन बदलें', 'Edit entry'), trail: L('कोड से', 'with code'), onTap: _editAll, gold: true),
+          if (!e.del) _info(Icons.swap_horiz_rounded, L('दूसरे खाते में ले जाएँ', 'Move to another account'), trail: '›', onTap: _move, gold: true),
+          if (!e.del) _info(Icons.delete_outline_rounded, L('एंट्री हटाएँ', 'Delete entry'), onTap: _delete, color: _red) else _info(Icons.restore_rounded, L('एंट्री वापस लाएँ', 'Restore entry'), onTap: _restore, gold: true),
         ]),
-        if (e.hist.isNotEmpty) _sec('बदलाव का रिकॉर्ड — पहले क्या था, अब क्या है', _history()),
+        if (e.hist.isNotEmpty) _sec(L('बदलाव का रिकॉर्ड — पहले क्या था, अब क्या है', 'Change history — before and after'), _history()),
         const SizedBox(height: 14),
         InkWell(
           onTap: _share,
@@ -1686,7 +1961,7 @@ class _EntryDetailState extends State<EntryDetail> {
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               Icon(Icons.chat_outlined, color: _waFg),
               const SizedBox(width: 8),
-              Text('WhatsApp पर भेजें', style: TextStyle(color: _waFg, fontWeight: FontWeight.w800, fontSize: 15)),
+              Text(L('WhatsApp पर भेजें', 'Send on WhatsApp'), style: TextStyle(color: _waFg, fontWeight: FontWeight.w800, fontSize: 15)),
             ]),
           ),
         ),
@@ -1711,20 +1986,20 @@ class _EntryDetailState extends State<EntryDetail> {
       if (gone) {
         lines.add(Text('${h['k'] == 'u' ? c.uLabel : c.mLabel} ${rs(oa)}${'${h['n']}'.isEmpty ? '' : ' · ${h['n']}'}', style: strike));
       } else {
-        if (oa != na) lines.add(Wrap(children: [Text('रकम: ', style: lbl), Text(rs(oa), style: strike), Text('  →  ${rs(na)}', style: now)]));
+        if (oa != na) lines.add(Wrap(children: [Text(L('रकम: ', 'Amount: '), style: lbl), Text(rs(oa), style: strike), Text('  →  ${rs(na)}', style: now)]));
         if (h['k'] != nx['k']) {
           lines.add(Wrap(children: [Text(h['k'] == 'u' ? c.uLabel : c.mLabel, style: strike), Text('  →  ${nx['k'] == 'u' ? c.uLabel : c.mLabel}', style: now)]));
         }
         if ('${h['n']}' != '${nx['n']}') {
           lines.add(Wrap(children: [
-            Text('नोट: ', style: lbl),
-            Text('${h['n']}'.isEmpty ? '(खाली)' : '${h['n']}', style: strike),
-            Text('  →  ${'${nx['n']}'.isEmpty ? '(खाली)' : nx['n']}', style: now),
+            Text(L('नोट: ', 'Note: '), style: lbl),
+            Text('${h['n']}'.isEmpty ? L('(खाली)', '(empty)') : '${h['n']}', style: strike),
+            Text('  →  ${'${nx['n']}'.isEmpty ? L('(खाली)', '(empty)') : nx['n']}', style: now),
           ]));
         }
         if ((h['bd'] as num).toInt() != (nx['bd'] as num).toInt()) {
           lines.add(Wrap(children: [
-            Text('तारीख़: ', style: lbl),
+            Text(L('तारीख़: ', 'Date: '), style: lbl),
             Text(_dy(DateTime.fromMillisecondsSinceEpoch((h['bd'] as num).toInt())), style: strike),
             Text('  →  ${_dy(DateTime.fromMillisecondsSinceEpoch((nx['bd'] as num).toInt()))}', style: now),
           ]));

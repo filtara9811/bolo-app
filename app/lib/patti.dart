@@ -17,6 +17,7 @@ import 'dart:io';
 import 'pin.dart';
 import 'khata_more.dart';
 import 'holder_data.dart';
+import 'holder_views.dart';
 
 part 'patti_khata.dart';
 part 'patti_cards.dart';

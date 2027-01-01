@@ -14,6 +14,7 @@ import 'khata_data.dart';
 import 'sheet.dart';
 import 'theme.dart';
 import 'wallet.dart';
+import 'lang.dart';
 
 const _monS = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुला', 'अग', 'सित', 'अक्टू', 'नव', 'दिस'];
 const _monF = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
@@ -169,7 +170,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
     return Scaffold(
       backgroundColor: B.ink,
       body: Column(children: [
-        _head(context, '🔔 याद दिलाएँ', sub: '${c.name} · ${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'}', onClose: widget.onDone),
+        _head(context, L('🔔 याद दिलाएँ', '🔔 Remind'), sub: '${c.name} · ${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'}', onClose: widget.onDone),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 12), children: [
             Container(
@@ -199,7 +200,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
               ]),
             ),
             const SizedBox(height: 8),
-            Text(sel.isEmpty ? 'तारीख़ों पर टैप करें — एक से ज़्यादा चुन सकते हैं' : 'चुनी गई तारीख़ पर दोबारा टैप करें तो हट जाएगी',
+            Text(sel.isEmpty ? L('तारीख़ों पर टैप करें — एक से ज़्यादा चुन सकते हैं', 'Tap dates — you can pick many') : L('चुनी गई तारीख़ पर दोबारा टैप करें तो हट जाएगी', 'Tap a chosen date again to remove it'),
                 textAlign: TextAlign.center, style: TextStyle(color: B.dim, fontSize: 12)),
             if (keys.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -254,7 +255,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
                     decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 4),
-                  Text('इसी समय फ़ोन पर सूचना आएगी — "WhatsApp पर भेजें" दबाते ही ये संदेश तैयार मिलेगा', style: TextStyle(color: B.dim, fontSize: 11.5)),
+                  Text(L('इसी समय फ़ोन पर सूचना आएगी — "WhatsApp पर भेजें" दबाते ही ये संदेश तैयार मिलेगा', 'You get a phone notification at this time — tap "Send on WhatsApp" and this message is ready'), style: TextStyle(color: B.dim, fontSize: 11.5)),
                 ]),
               ),
             ],
@@ -270,7 +271,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
               child: FilledButton(
                 onPressed: _save,
                 style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                child: Text(sel.isEmpty ? 'कोई याद नहीं — सेव करें' : '✓ ${sel.length} याद सेट करें', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                child: Text(sel.isEmpty ? L('कोई याद नहीं — सेव करें', 'No reminder — Save') : '✓ ${sel.length} याद सेट करें', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
               ),
             ),
           ),
@@ -349,7 +350,7 @@ class _CustomerProfileState extends State<CustomerProfile> {
     if (close) {
       Navigator.pop(context);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('✓ जानकारी सेव हो गई')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('✓ जानकारी सेव हो गई', '✓ Details saved'))));
     }
   }
 
@@ -399,15 +400,15 @@ class _CustomerProfileState extends State<CustomerProfile> {
     return Scaffold(
       backgroundColor: B.ink,
       body: Column(children: [
-        _head(context, 'ग्राहक की जानकारी'),
+        _head(context, L('ग्राहक की जानकारी', 'Customer details')),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 16), children: [
             RepaintBoundary(key: card, child: _visitingCard()),
             const SizedBox(height: 10),
             Row(children: [
-              Expanded(child: _pill(Icons.share_outlined, 'कार्ड भेजें', _shareCard)),
+              Expanded(child: _pill(Icons.share_outlined, L('कार्ड भेजें', 'Send card'), _shareCard)),
               const SizedBox(width: 8),
-              Expanded(child: _pill(Icons.picture_as_pdf_outlined, 'हिसाब PDF', () => shareStatement(context, c))),
+              Expanded(child: _pill(Icons.picture_as_pdf_outlined, L('हिसाब PDF', 'Statement PDF'), () => shareStatement(context, c))),
               const SizedBox(width: 8),
               _round(Icons.call_outlined, c.phone.isEmpty ? null : () => AndroidIntent(action: 'android.intent.action.DIAL', data: 'tel:${c.phone}').launch()),
               const SizedBox(width: 8),
@@ -419,27 +420,27 @@ class _CustomerProfileState extends State<CustomerProfile> {
               decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: over ? _red : B.line)),
               child: Row(children: [
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(b >= 0 ? 'बाकी (लेने हैं)' : 'देने हैं', style: TextStyle(color: B.dim, fontSize: 12)),
+                  Text(b >= 0 ? L('बाकी (लेने हैं)', 'Due (to get)') : 'देने हैं', style: TextStyle(color: B.dim, fontSize: 12)),
                   Text(rs(b.abs()), style: TextStyle(color: b > 0 ? _red : _green, fontSize: 20, fontWeight: FontWeight.w800)),
                 ]),
                 const Spacer(),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text('${c.live.length} लेन-देन', style: TextStyle(color: B.dim, fontSize: 12)),
-                  if (over) Text('⚠ उधार सीमा पार', style: TextStyle(color: _red, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                  if (over) Text(L('⚠ उधार सीमा पार', '⚠ Credit limit crossed'), style: TextStyle(color: _red, fontSize: 12.5, fontWeight: FontWeight.w700)),
                 ]),
               ]),
             ),
             const SizedBox(height: 16),
-            Text('जानकारी', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
+            Text(L('जानकारी', 'Details'), style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             _field(name, 'नाम', Icons.person_outline_rounded),
-            _field(firm, 'दुकान / फ़र्म का नाम', Icons.storefront_outlined),
-            _field(phone, 'मोबाइल', Icons.phone_android_rounded, kb: TextInputType.phone),
-            _field(phone2, 'दूसरा नंबर', Icons.phone_outlined, kb: TextInputType.phone),
-            _field(email, 'ईमेल', Icons.mail_outline_rounded, kb: TextInputType.emailAddress),
-            _field(addr, 'पता', Icons.location_on_outlined, lines: 2),
-            _field(gst, 'GST नंबर', Icons.receipt_long_outlined, kb: TextInputType.text, hint: '07ABCDE1234F1Z5'),
-            _field(limit, 'उधार सीमा (₹) — इससे ऊपर जाए तो चेतावनी', Icons.speed_rounded, kb: TextInputType.number, hint: 'खाली = कोई सीमा नहीं'),
+            _field(firm, L('दुकान / फ़र्म का नाम', 'Shop / firm name'), Icons.storefront_outlined),
+            _field(phone, L('मोबाइल', 'Mobile'), Icons.phone_android_rounded, kb: TextInputType.phone),
+            _field(phone2, L('दूसरा नंबर', 'Second number'), Icons.phone_outlined, kb: TextInputType.phone),
+            _field(email, L('ईमेल', 'Email'), Icons.mail_outline_rounded, kb: TextInputType.emailAddress),
+            _field(addr, L('पता', 'Address'), Icons.location_on_outlined, lines: 2),
+            _field(gst, L('GST नंबर', 'GST number'), Icons.receipt_long_outlined, kb: TextInputType.text, hint: '07ABCDE1234F1Z5'),
+            _field(limit, L('उधार सीमा (₹) — इससे ऊपर जाए तो चेतावनी', 'Credit limit (₹) — warn above this'), Icons.speed_rounded, kb: TextInputType.number, hint: L('खाली = कोई सीमा नहीं', 'Empty = no limit')),
             Text('श्रेणी', style: TextStyle(color: B.dim, fontSize: 12.5)),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -469,7 +470,7 @@ class _CustomerProfileState extends State<CustomerProfile> {
               child: FilledButton(
                 onPressed: () => _save(close: true),
                 style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                child: const Text('✓ सेव करें', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                child: Text(L('✓ सेव करें', '✓ Save'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
               ),
             ),
           ),
@@ -547,7 +548,7 @@ class _CustomerProfileState extends State<CustomerProfile> {
                   child: QrImageView(data: _vcard, size: 84, padding: EdgeInsets.zero, eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: ink), dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: ink)),
                 ),
                 const SizedBox(height: 4),
-                const Text('स्कैन — नंबर सेव', style: TextStyle(color: sub, fontSize: 9.5)),
+                Text(L('स्कैन — नंबर सेव', 'Scan — save number'), style: TextStyle(color: sub, fontSize: 9.5)),
               ]),
             ]),
           ),
@@ -560,7 +561,7 @@ class _CustomerProfileState extends State<CustomerProfile> {
 // ═════════════ हिसाब पर्ची (PDF) ═════════════
 Future<void> shareStatement(BuildContext context, KCustomer c) async {
   final msgr = ScaffoldMessenger.of(context);
-  msgr.showSnackBar(const SnackBar(content: Text('PDF बन रहा है…'), duration: Duration(seconds: 1)));
+  msgr.showSnackBar(SnackBar(content: Text(L('PDF बन रहा है…', 'Making PDF…')), duration: Duration(seconds: 1)));
   try {
     final w = await Wallet.load();
     final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'मेरी दुकान';
@@ -687,23 +688,23 @@ class _BulkRemindState extends State<BulkRemind> {
     return Scaffold(
       backgroundColor: B.ink,
       body: Column(children: [
-        _head(context, '🔔 सबको एक साथ याद', sub: 'जिनका बाकी पुराना हो गया'),
+        _head(context, L('🔔 सबको एक साथ याद', '🔔 Remind everyone'), sub: L('जिनका बाकी पुराना हो गया', 'Whose dues are old')),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 12), children: [
-            Text('कितने दिन से कोई लेन-देन नहीं?', style: TextStyle(color: B.dim, fontSize: 12.5)),
+            Text(L('कितने दिन से कोई लेन-देन नहीं?', 'No entry for how many days?'), style: TextStyle(color: B.dim, fontSize: 12.5)),
             const SizedBox(height: 6),
-            _chips<int>([(7, '7 दिन'), (15, '15 दिन'), (30, '30 दिन'), (60, '60 दिन')], days, (v) => days = v),
+            _chips<int>([(7, L('7 दिन', '7 days')), (15, L('15 दिन', '15 days')), (30, L('30 दिन', '30 days')), (60, L('60 दिन', '60 days'))], days, (v) => days = v),
             const SizedBox(height: 12),
-            Text('कब याद दिलाएँ?', style: TextStyle(color: B.dim, fontSize: 12.5)),
+            Text(L('कब याद दिलाएँ?', 'When to remind?'), style: TextStyle(color: B.dim, fontSize: 12.5)),
             const SizedBox(height: 6),
-            _chips<int>([(0, 'आज'), (1, 'कल'), (3, '3 दिन बाद'), (7, '7 दिन बाद')], after, (v) => after = v),
+            _chips<int>([(0, L('आज', 'Today')), (1, L('कल', 'Yesterday')), (3, L('3 दिन बाद', 'After 3 days')), (7, L('7 दिन बाद', 'After 7 days'))], after, (v) => after = v),
             const SizedBox(height: 6),
-            _chips<int>([(10, 'सुबह 10'), (13, 'दोपहर 1'), (18, 'शाम 6'), (20, 'रात 8')], hour, (v) => hour = v),
+            _chips<int>([(10, L('सुबह 10', '10 AM')), (13, L('दोपहर 1', '1 PM')), (18, L('शाम 6', '6 PM')), (20, L('रात 8', '8 PM'))], hour, (v) => hour = v),
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.goldDeep)),
-              child: Text(m.isEmpty ? 'ऐसा कोई ग्राहक नहीं ✓' : '${on.length} ग्राहक · कुल ${rs(sum)} बाकी', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800)),
+              child: Text(m.isEmpty ? L('ऐसा कोई ग्राहक नहीं ✓', 'No such customer ✓') : '${on.length} ग्राहक · कुल ${rs(sum)} बाकी', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800)),
             ),
             for (final c in m)
               CheckboxListTile(

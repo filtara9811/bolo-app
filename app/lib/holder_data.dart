@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class VCard {
   final String id;
   String firm, name, role, work, addr, area, city, pin, gst, email, web, note, cat, src;
+  String avatar = ''; // प्रोफ़ाइल फ़ोटो
   List<String> phones;
   Map<String, String> plabels; // नंबर → किसका (जैसे राजेश)
   List<String> photos;
@@ -47,6 +48,8 @@ class VCard {
   String get phone => phones.isEmpty ? '' : phones.first;
   String get mobile => phones.firstWhere((p) => p.length == 10 && '6789'.contains(p[0]), orElse: () => '');
   bool get hasPhoto => photos.any((p) => File(p).existsSync());
+  List<String> get pics => photos.where((p) => File(p).existsSync()).toList();
+  bool get hasAvatar => avatar.isNotEmpty && File(avatar).existsSync();
   String get place => [area, city].where((e) => e.isNotEmpty).join(', ');
 
   int get filled => [firm, name, addr, gst, email, web, work, city].where((e) => e.isNotEmpty).length + phones.length;
@@ -55,7 +58,7 @@ class VCard {
 
   Map<String, dynamic> toJson() => {
         'id': id, 'f': firm, 'n': name, 'r': role, 'w': work, 'a': addr, 'ar': area, 'ci': city, 'pn': pin, 'g': gst, 'e': email, //
-        'wb': web, 'no': note, 'c': cat, 's': src, 'p': phones, 'pl': plabels, 'ph': photos, 't': t, 'fv': fav, 'ck': check,
+        'wb': web, 'no': note, 'c': cat, 's': src, 'p': phones, 'pl': plabels, 'ph': photos, 't': t, 'fv': fav, 'ck': check, if (avatar.isNotEmpty) 'av': avatar,
       };
 
   static VCard from(Map m) => VCard(
@@ -80,7 +83,7 @@ class VCard {
         t: (m['t'] as num?)?.toInt(),
         fav: m['fv'] == true,
         check: m['ck'] == true,
-      );
+      )..avatar = '${m['av'] ?? ''}';
 
   /// खाली जगहें दूसरे पढ़े हुए से भरें (पीछे की फ़ोटो / फिर से पढ़ें)
   void fillFrom(VCard o) {
@@ -141,6 +144,10 @@ class Holder {
       }
     } catch (_) {}
     try {
+      final c2 = p.getString('holderCats2');
+      if (c2 != null) {
+        h.cats = [for (final m in (jsonDecode(c2) as List)) ('${m['id']}', '${m['n']}', '${m['e'] ?? '📂'}')];
+      } else
       for (final m in (jsonDecode(p.getString('holderCats') ?? '[]') as List)) {
         final id = '${m['id']}';
         if (!h.cats.any((c) => c.$1 == id)) h.cats.insert(h.cats.length - 1, (id, '${m['n']}', '${m['e'] ?? '📂'}'));
@@ -158,6 +165,7 @@ class Holder {
     await p.remove('holderCards');
     final mine = cats.where((c) => !kHolderCats.any((k) => k.$1 == c.$1)).map((c) => {'id': c.$1, 'n': c.$2, 'e': c.$3}).toList();
     await p.setString('holderCats', jsonEncode(mine));
+    await p.setString('holderCats2', jsonEncode([for (final c in cats) {'id': c.$1, 'n': c.$2, 'e': c.$3}]));
   }
 
   (String, String, String) cat(String id) => cats.firstWhere((c) => c.$1 == id, orElse: () => ('', 'बिना कैटेगरी', '🗂️'));

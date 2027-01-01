@@ -13,6 +13,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'card.dart';
 import 'khata_data.dart';
 import 'holder_data.dart';
+import 'holder_views.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'sheet.dart';
 import 'theme.dart';
@@ -86,6 +88,24 @@ Future<void> shareCard(VCard c) async {
   }
 }
 
+/// कैमरा या गैलरी से एक फ़ोटो → रखी हुई फ़ाइल
+Future<String?> pickPhoto(BuildContext context, {bool square = false}) async {
+  final src = await showModalBottomSheet<ImageSource>(
+    context: context,
+    backgroundColor: B.panel,
+    builder: (s) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: Icon(Icons.photo_camera_outlined, color: B.gold2), title: Text('कैमरे से', style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(s, ImageSource.camera)),
+        ListTile(leading: Icon(Icons.photo_library_outlined, color: B.gold2), title: Text('गैलरी से', style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(s, ImageSource.gallery)),
+      ]),
+    ),
+  );
+  if (src == null) return null;
+  final x = await ImagePicker().pickImage(source: src, imageQuality: 90, maxWidth: square ? 600 : 1800, maxHeight: square ? 600 : 1800);
+  if (x == null) return null;
+  return _keepPhoto(x.path);
+}
+
 /// फ़ोटो छोटी करके रखें (और चाहें तो फ्रेम के हिस्से को काटें)
 Future<String> _keepPhoto(String src, {List<double>? crop}) async {
   final dir = await getApplicationDocumentsDirectory();
@@ -125,6 +145,7 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
   bool ready = false;
   String cat = ''; // '' = सभी, 'fav' = ख़ास, 'check' = जाँचें
   String city = '', srcF = '', sort = 'new';
+  String view = 'banner';
   String q = '';
   bool menu = false;
   late final fabA = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
@@ -143,11 +164,45 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
 
   Future<void> _load() async {
     final n = await Holder.load();
+    final p = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
       h = n;
+      view = p.getString('holderView') ?? 'banner';
       ready = true;
     });
+  }
+
+  Future<void> _setView(String v) async {
+    setState(() => view = v);
+    final p = await SharedPreferences.getInstance();
+    await p.setString('holderView', v);
+  }
+
+  Widget _card(VCard c) {
+    void open() => _open(c);
+    void mv() => _moveCat(c);
+    return switch (view) {
+      'big' => BigCard(key: ValueKey('b${c.id}'), c: c, h: h, onOpen: open, onCat: mv),
+      'list' => ListCard(key: ValueKey('l${c.id}'), c: c, h: h, onOpen: open, onCat: mv),
+      'grid' => GridCard(key: ValueKey('g${c.id}'), c: c, h: h, onOpen: open, onCat: mv),
+      'flip' => FlipCard(
+          key: ValueKey(c.id),
+          front: CardFace(c: c, h: h, onOpen: open, onCat: mv),
+          back: PhotoSide(c: c, onOpen: open),
+          canFlip: c.hasPhoto,
+          onTapNoFlip: open,
+          onLong: mv,
+        ),
+      _ => BannerCard(key: ValueKey('a${c.id}'), c: c, h: h, onOpen: open, onCat: mv),
+    };
+  }
+
+  /// श्रेणियाँ सजाएँ: आगे-पीछे · नाम · फ़ोटो · हटाएँ · नई
+  Future<void> _catMgr() async {
+    await openSheet(context, _CatManager(h: h), h: 0.9);
+    await h.save();
+    if (mounted) setState(() {});
   }
 
   void _menu(bool v) {
@@ -295,7 +350,7 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
     final list = _list;
     final curName = cat.isEmpty ? 'सभी' : (cat == 'fav' ? '⭐ ख़ास' : (cat == 'check' ? 'जाँचें' : h.cat(cat).$2));
     final checkN = h.cards.where((c) => c.check).length;
-    final usedCats = h.cats.where((c) => h.count(c.$1) > 0).toList();
+    final usedCats = h.cats.where((c) => h.count(c.$1) > 0 || !kHolderCats.any((k) => k.$1 == c.$1)).toList();
     return Scaffold(
       appBar: AppBar(
         backgroundColor: B.ink,
@@ -337,13 +392,11 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
       body: !ready
           ? const SizedBox()
           : Stack(children: [
-              ListView.builder(
-                padding: const EdgeInsets.only(bottom: 110),
-                itemCount: 1 + (list.isEmpty ? 1 : list.length),
-                itemBuilder: (_, i) {
-                  if (i == 0) return _head(list.length, checkN, usedCats);
-                  if (list.isEmpty) {
-                    return Padding(
+              CustomScrollView(slivers: [
+                SliverToBoxAdapter(child: _head(list.length, checkN, usedCats)),
+                if (list.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
                       padding: const EdgeInsets.fromLTRB(30, 50, 30, 0),
                       child: Column(children: [
                         Icon(Icons.style_outlined, size: 56, color: B.goldDeep),
@@ -356,22 +409,26 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
                           style: TextStyle(color: B.dim, height: 1.6),
                         ),
                       ]),
-                    );
-                  }
-                  final c = list[i - 1];
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-                    child: FlipCard(
-                      key: ValueKey(c.id),
-                      front: CardFace(c: c, h: h, onOpen: () => _open(c), onCat: () => _moveCat(c)),
-                      back: PhotoSide(c: c, onOpen: () => _open(c)),
-                      canFlip: c.hasPhoto,
-                      onTapNoFlip: () => _open(c),
-                      onLong: () => _moveCat(c),
                     ),
-                  );
-                },
-              ),
+                  )
+                else if (view == 'grid')
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 110),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.74),
+                      itemCount: list.length,
+                      itemBuilder: (_, i) => _card(list[i]),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.only(bottom: 110),
+                    sliver: SliverList.builder(
+                      itemCount: list.length,
+                      itemBuilder: (_, i) => Padding(padding: EdgeInsets.fromLTRB(14, 0, 14, view == 'list' ? 10 : 16), child: _card(list[i])),
+                    ),
+                  ),
+              ]),
               if (menu)
                 Positioned.fill(
                   child: GestureDetector(onTap: () => _menu(false), child: FadeTransition(opacity: fabA, child: Container(color: Colors.black.withValues(alpha: 0.62)))),
@@ -412,11 +469,41 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
         ),
         SizedBox(
           height: 38,
-          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 14), children: [
-            _chip('सभी', h.cards.length, cat.isEmpty, () => setState(() => cat = '')),
-            if (checkN > 0) _chip('जाँचें', checkN, cat == 'check', () => setState(() => cat = 'check'), warn: true),
-            if (h.cards.any((c) => c.fav)) _chip('⭐ ख़ास', h.cards.where((c) => c.fav).length, cat == 'fav', () => setState(() => cat = 'fav')),
-            for (final c in usedCats) _chip(c.$2, h.count(c.$1), cat == c.$1, () => setState(() => cat = c.$1)),
+          child: Row(children: [
+            Expanded(
+              child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.only(left: 14, right: 4), children: [
+                _chip('सभी', h.cards.length, cat.isEmpty, () => setState(() => cat = '')),
+                if (checkN > 0) _chip('जाँचें', checkN, cat == 'check', () => setState(() => cat = 'check'), warn: true),
+                if (h.cards.any((c) => c.fav)) _chip('⭐ ख़ास', h.cards.where((c) => c.fav).length, cat == 'fav', () => setState(() => cat = 'fav')),
+                for (final c in usedCats) _chip(c.$2, h.count(c.$1), cat == c.$1, () => setState(() => cat = c.$1), icon: c.$3),
+                GestureDetector(
+                  onTap: _catMgr,
+                  child: Container(width: 34, height: 34, margin: const EdgeInsets.only(top: 2), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: B.goldDeep)), child: Icon(Icons.add_rounded, color: B.gold2, size: 18)),
+                ),
+              ]),
+            ),
+            // दिखाने का तरीका — कोने में हल्की ग्रिड
+            PopupMenuButton<String>(
+              tooltip: 'दिखाने का तरीका',
+              onSelected: _setView,
+              color: B.panel,
+              itemBuilder: (_) => [
+                for (final v in kViews)
+                  PopupMenuItem(
+                    value: v.$1,
+                    child: Row(children: [
+                      Icon(v.$3, color: view == v.$1 ? B.gold2 : B.dim, size: 20),
+                      const SizedBox(width: 10),
+                      Text(v.$2, style: TextStyle(color: view == v.$1 ? B.gold2 : B.txt, fontWeight: view == v.$1 ? FontWeight.w800 : FontWeight.w500)),
+                      if (v.$1 == 'banner') Text('  (मुख्य)', style: TextStyle(color: B.dim, fontSize: 11)),
+                    ]),
+                  ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.only(right: 14, left: 4),
+                child: Icon(kViews.firstWhere((v) => v.$1 == view, orElse: () => kViews.first).$3, color: B.gold2.withValues(alpha: 0.8), size: 22),
+              ),
+            ),
           ]),
         ),
         if (_nFilters > 0 || cat.isNotEmpty || q.isNotEmpty)
@@ -454,10 +541,11 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
         ]),
       );
 
-  Widget _chip(String t, int n, bool on, VoidCallback onTap, {bool warn = false}) => Padding(
+  Widget _chip(String t, int n, bool on, VoidCallback onTap, {bool warn = false, String? icon}) => Padding(
         padding: const EdgeInsets.only(right: 6),
         child: GestureDetector(
           onTap: onTap,
+          onLongPress: _catMgr,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
@@ -466,6 +554,7 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
               border: Border.all(color: on ? B.gold : (warn ? const Color(0xFFE5A23B) : B.line), width: on ? 1.4 : 1.1),
             ),
             child: Row(children: [
+              if (icon != null) ...[catIcon(icon, size: 14), const SizedBox(width: 4)],
               Text(t, style: TextStyle(color: on ? B.gold2 : B.txt, fontWeight: FontWeight.w700, fontSize: 12.5)),
               const SizedBox(width: 4),
               Text('$n', style: TextStyle(color: warn ? const Color(0xFFE5A23B) : B.dim, fontSize: 11)),
@@ -605,7 +694,7 @@ class CardFace extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(color: Colors.black.withValues(alpha: L.light ? 0.06 : 0.22), borderRadius: BorderRadius.circular(10)),
-                    child: Text(c.cat.isEmpty ? '+ कैटेगरी' : '${ct.$3} ${ct.$2}', style: TextStyle(color: L.text, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                    child: Text(c.cat.isEmpty ? '+ कैटेगरी' : catLabel(ct.$3, ct.$2), style: TextStyle(color: L.text, fontSize: 10.5, fontWeight: FontWeight.w700)),
                   ),
                 ),
                 if (c.check) ...[
@@ -828,7 +917,7 @@ class _CatSheetState extends State<_CatSheet> {
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: B.line))),
             child: Row(children: [
-              Container(width: 38, height: 38, alignment: Alignment.center, decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(11)), child: Text(e, style: const TextStyle(fontSize: 18))),
+              Container(width: 38, height: 38, alignment: Alignment.center, decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(11)), child: catIcon(e, size: 20)),
               const SizedBox(width: 12),
               Expanded(child: Text(n, style: TextStyle(color: widget.cur == id || (id == 'all' && widget.cur.isEmpty) ? B.gold2 : B.txt, fontSize: 15, fontWeight: FontWeight.w600))),
               if (!widget.pick) Text('$cnt', style: TextStyle(color: B.dim)),
@@ -1329,28 +1418,75 @@ class _CardReviewState extends State<CardReview> {
         actions: [closeX(context)],
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
-        if (ph.isNotEmpty)
-          SizedBox(
-            height: 80,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              for (final p in ph)
-                Padding(padding: const EdgeInsets.only(right: 8), child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(p), height: 80, fit: BoxFit.cover))),
-              if (widget.fromCam)
-                GestureDetector(
-                  onTap: () {
-                    _apply();
-                    Navigator.pop(context, 'back');
-                  },
+        Row(children: [
+          // प्रोफ़ाइल फ़ोटो
+          GestureDetector(
+            onTap: () async {
+              final p = await pickPhoto(context, square: true);
+              if (p != null) setState(() => c.avatar = p);
+            },
+            onLongPress: () => setState(() => c.avatar = ''),
+            child: Column(children: [
+              Stack(children: [
+                Avatar(c, size: 66),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
                   child: Container(
-                    width: 96,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: B.goldDeep)),
-                    child: Text('+ पीछे की\nफ़ोटो', textAlign: TextAlign.center, style: TextStyle(color: B.gold2, fontSize: 12, fontWeight: FontWeight.w700)),
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(color: B.gold, shape: BoxShape.circle, border: Border.all(color: B.ink, width: 2)),
+                    child: Icon(Icons.photo_camera_rounded, size: 12, color: B.onGold),
                   ),
                 ),
+              ]),
+              const SizedBox(height: 3),
+              Text('प्रोफ़ाइल', style: TextStyle(color: B.dim, fontSize: 10.5)),
             ]),
           ),
-        if (ph.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5, bottom: 10), child: Text('असली फ़ोटो भी साथ में रहेगी — कार्ड पलटने पर दिखेगी', style: TextStyle(color: B.dim, fontSize: 11.5))),
+          const SizedBox(width: 12),
+          Expanded(
+            child: SizedBox(
+              height: 84,
+              child: ListView(scrollDirection: Axis.horizontal, children: [
+                for (final p in ph)
+                  GestureDetector(
+                    onLongPress: () => setState(() => c.photos.remove(p)),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(p), height: 84, width: 84, fit: BoxFit.cover, cacheWidth: 250)),
+                    ),
+                  ),
+                GestureDetector(
+                  onTap: () async {
+                    final p = await pickPhoto(context);
+                    if (p != null) setState(() => c.photos.add(p));
+                  },
+                  child: Container(
+                    width: 84,
+                    margin: const EdgeInsets.only(right: 8),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: B.goldDeep)),
+                    child: Text('+ माल की\nफ़ोटो', textAlign: TextAlign.center, style: TextStyle(color: B.gold2, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+                if (widget.fromCam)
+                  GestureDetector(
+                    onTap: () {
+                      _apply();
+                      Navigator.pop(context, 'back');
+                    },
+                    child: Container(
+                      width: 84,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: B.line)),
+                      child: Text('+ कार्ड के\nपीछे की', textAlign: TextAlign.center, style: TextStyle(color: B.dim, fontSize: 12, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ]),
+        Padding(padding: const EdgeInsets.only(top: 6, bottom: 10), child: Text('फ़ोटो लंबा दबाएँ = हटाएँ · पहली फ़ोटो सबसे बड़ी दिखेगी', style: TextStyle(color: B.dim, fontSize: 11))),
         if (dup != null && widget.isNew)
           Container(
             margin: const EdgeInsets.only(bottom: 10),
@@ -1451,7 +1587,7 @@ class _CardReviewState extends State<CardReview> {
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final ct in widget.h.cats)
             ChoiceChip(
-              label: Text('${ct.$3} ${ct.$2}'),
+              label: Text(catLabel(ct.$3, ct.$2)),
               selected: cat == ct.$1,
               showCheckmark: false,
               selectedColor: B.gold,
@@ -1597,7 +1733,7 @@ class _CardDetailState extends State<CardDetail> {
         backgroundColor: B.ink,
         automaticallyImplyLeading: false,
         titleSpacing: 16,
-        title: Text('${c.cat.isEmpty ? '' : '${ct.$3} ${ct.$2} · '}${_srcName[c.src] ?? ''} · ${_d(c.t)}', style: TextStyle(color: B.dim, fontSize: 12)),
+        title: Text('${c.cat.isEmpty ? '' : '${catLabel(ct.$3, ct.$2)} · '}${_srcName[c.src] ?? ''} · ${_d(c.t)}', style: TextStyle(color: B.dim, fontSize: 12)),
         actions: [
           IconButton(onPressed: _edit, icon: Icon(Icons.edit_outlined, color: B.gold2)),
           IconButton(onPressed: _more, icon: Icon(Icons.more_vert_rounded, color: B.gold2)),
@@ -1613,6 +1749,38 @@ class _CardDetailState extends State<CardDetail> {
         ),
         if (reading) Padding(padding: const EdgeInsets.only(top: 8), child: LinearProgressIndicator(color: B.gold, backgroundColor: B.line)),
         if (c.hasPhoto) Padding(padding: const EdgeInsets.only(top: 6), child: Center(child: Text('कार्ड पर टैप या खिसकाएँ — असली फ़ोटो देखें', style: TextStyle(color: B.dim, fontSize: 11.5)))),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final p = await pickPhoto(context, square: true);
+                if (p == null) return;
+                c.avatar = p;
+                await widget.h.save();
+                setState(() {});
+              },
+              style: OutlinedButton.styleFrom(foregroundColor: B.gold2, side: BorderSide(color: B.line), padding: const EdgeInsets.symmetric(vertical: 10)),
+              icon: const Icon(Icons.account_circle_outlined, size: 18),
+              label: const Text('प्रोफ़ाइल फ़ोटो', style: TextStyle(fontSize: 12.5)),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final p = await pickPhoto(context);
+                if (p == null) return;
+                c.photos.add(p);
+                await widget.h.save();
+                setState(() {});
+              },
+              style: OutlinedButton.styleFrom(foregroundColor: B.gold2, side: BorderSide(color: B.line), padding: const EdgeInsets.symmetric(vertical: 10)),
+              icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+              label: const Text('+ माल की फ़ोटो', style: TextStyle(fontSize: 12.5)),
+            ),
+          ),
+        ]),
         const SizedBox(height: 16),
         Row(children: [
           big(Icons.phone_outlined, 'कॉल', c.phone.isEmpty ? null : () => _callPick(), wa: true),
@@ -1788,7 +1956,7 @@ class _FilterSheetState extends State<_FilterSheet> {
           ('', 'सभी'),
           if (h.cards.any((c) => c.fav)) ('fav', '⭐ ख़ास'),
           if (h.cards.any((c) => c.check)) ('check', 'जाँचें'),
-          for (final c in h.cats.where((c) => h.count(c.$1) > 0)) (c.$1, '${c.$3} ${c.$2}'),
+          for (final c in h.cats.where((c) => h.count(c.$1) > 0)) (c.$1, catLabel(c.$3, c.$2)),
         ], cat, (v) => cat = v, counts: {for (final c in h.cats) c.$1: h.count(c.$1)}),
         _t('📸 कहाँ से लिया'),
         _chips([('', 'सभी'), ('card', 'विज़िटिंग कार्ड'), ('bill', 'बिल बुक'), ('board', 'बोर्ड / होर्डिंग'), ('hand', 'हाथ से')], src, (v) => src = v, counts: srcCount),
@@ -1841,4 +2009,138 @@ Future<File> exportExcel(List<VCard> l, Holder h) async {
   final f = File('${dir.path}/कार्ड_होल्डर_${now.day}-${now.month}-${now.year}.xlsx');
   await f.writeAsBytes(bytes);
   return f;
+}
+
+
+// ═════════════ श्रेणियाँ सजाएँ (कार्ड होल्डर) ═════════════
+class _CatManager extends StatefulWidget {
+  final Holder h;
+  const _CatManager({required this.h});
+  @override
+  State<_CatManager> createState() => _CatManagerState();
+}
+
+class _CatManagerState extends State<_CatManager> {
+  Holder get h => widget.h;
+
+  Future<String?> _ask(String title, String init) async {
+    final t = TextEditingController(text: init);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: B.panel,
+        title: Text(title, style: TextStyle(color: B.gold2)),
+        content: TextField(controller: t, autofocus: true, style: TextStyle(color: B.txt), decoration: const InputDecoration(hintText: 'जैसे पैकिंग, थोक वाले')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text('रद्द करें', style: TextStyle(color: B.dim))),
+          FilledButton(onPressed: () => Navigator.pop(d, t.text.trim().isNotEmpty), style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold), child: const Text('सेव')),
+        ],
+      ),
+    );
+    return ok == true ? t.text.trim() : null;
+  }
+
+  Future<void> _edit(int i) async {
+    final c = h.cats[i];
+    final used = h.count(c.$1) > 0;
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: B.panel,
+      builder: (b) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: Icon(Icons.edit_outlined, color: B.gold2), title: Text('नाम बदलें', style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(b, 'r')),
+          ListTile(leading: Icon(Icons.photo_library_outlined, color: B.gold2), title: Text('फ़ोटो लगाएँ', style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(b, 'p')),
+          if (c.$3.startsWith('/')) ListTile(leading: Icon(Icons.hide_image_outlined, color: B.dim), title: Text('फ़ोटो हटाएँ', style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(b, 'x')),
+          ListTile(
+            leading: Icon(Icons.delete_outline_rounded, color: used ? B.dim : Colors.redAccent),
+            title: Text(used ? 'पहले इसके कार्ड दूसरी कैटेगरी में डालें' : 'कैटेगरी हटाएँ', style: TextStyle(color: used ? B.dim : Colors.redAccent)),
+            onTap: used ? null : () => Navigator.pop(b, 'd'),
+          ),
+        ]),
+      ),
+    );
+    if (r == 'r') {
+      final n = await _ask('नया नाम', c.$2);
+      if (n != null) h.cats[i] = (c.$1, n, c.$3);
+    } else if (r == 'p') {
+      final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 300, maxHeight: 300);
+      if (x != null) {
+        final dir = await getApplicationDocumentsDirectory();
+        final f = await File(x.path).copy('${dir.path}/hcat_${c.$1}_${DateTime.now().millisecondsSinceEpoch}.jpg');
+        h.cats[i] = (c.$1, c.$2, f.path);
+      }
+    } else if (r == 'x') {
+      final def = kHolderCats.where((k) => k.$1 == c.$1).firstOrNull;
+      h.cats[i] = (c.$1, c.$2, def?.$3 ?? '📂');
+    } else if (r == 'd') {
+      h.cats.removeAt(i);
+    }
+    await h.save();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: B.ink,
+      appBar: AppBar(
+        backgroundColor: B.ink,
+        automaticallyImplyLeading: false,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('कैटेगरी सजाएँ', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700, fontSize: 17)),
+          Text('☰ पकड़कर ऊपर-नीचे करें = आगे-पीछे', style: TextStyle(color: B.dim, fontSize: 11.5)),
+        ]),
+        actions: [closeX(context)],
+      ),
+      body: ReorderableListView.builder(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+        buildDefaultDragHandles: false,
+        itemCount: h.cats.length,
+        footer: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: InkWell(
+            onTap: () async {
+              final n = await _ask('नई कैटेगरी', '');
+              if (n == null) return;
+              setState(() => h.cats.insert(h.cats.length, ('u${DateTime.now().millisecondsSinceEpoch}', n, '📂')));
+              await h.save();
+            },
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              height: 50,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: B.goldDeep)),
+              child: Text('＋ नई कैटेगरी', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ),
+        onReorder: (a, b) async {
+          if (b > a) b--;
+          final c = h.cats.removeAt(a);
+          h.cats.insert(b, c);
+          setState(() {});
+          await h.save();
+        },
+        itemBuilder: (_, i) {
+          final c = h.cats[i];
+          return Container(
+            key: ValueKey(c.$1),
+            margin: const EdgeInsets.only(bottom: 7),
+            decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.line)),
+            child: ListTile(
+              leading: Row(mainAxisSize: MainAxisSize.min, children: [
+                ReorderableDragStartListener(index: i, child: Padding(padding: const EdgeInsets.only(right: 8), child: Icon(Icons.drag_indicator_rounded, color: B.dim))),
+                Container(width: 36, height: 36, alignment: Alignment.center, decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(10)), child: catIcon(c.$3, size: 20)),
+              ]),
+              title: Text(c.$2, style: TextStyle(color: B.txt, fontWeight: FontWeight.w700)),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('${h.count(c.$1)}', style: TextStyle(color: B.dim)),
+                IconButton(onPressed: () => _edit(i), icon: Icon(Icons.edit_outlined, color: B.gold2, size: 20)),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
