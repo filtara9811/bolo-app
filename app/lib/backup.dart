@@ -41,6 +41,11 @@ class Backup {
         if (await f.exists()) files[f.uri.pathSegments.last] = base64Encode(await f.readAsBytes());
       }
     }
+    // कार्ड होल्डर (जानकारी — फ़ोटो नहीं)
+    try {
+      final hf = File('${(await getApplicationDocumentsDirectory()).path}/holder.json');
+      if (await hf.exists()) files['holder.json'] = base64Encode(await hf.readAsBytes());
+    } catch (_) {}
     final now = DateTime.now();
     final out = jsonEncode({'app': 'bolo', 'v': 1, 'at': now.millisecondsSinceEpoch, 'prefs': data, 'files': files});
     final dir = await getTemporaryDirectory();

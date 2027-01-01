@@ -6,17 +6,21 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as im;
 import 'package:image_picker/image_picker.dart';
+import 'package:excel/excel.dart' as xl;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'card.dart';
+import 'khata_data.dart';
 import 'holder_data.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'sheet.dart';
 import 'theme.dart';
 
 const _srcs = [('card', 'विज़िटिंग कार्ड'), ('bill', 'बिल बुक'), ('board', 'बोर्ड / होर्डिंग')];
 const _srcName = {'card': 'विज़िटिंग कार्ड से', 'bill': 'बिल बुक से', 'board': 'बोर्ड / होर्डिंग से', 'hand': 'हाथ से लिखा'};
 const _waG = Color(0xFF1D3B2C), _waF = Color(0xFFBFE8CF);
+const _sortName = {'new': 'नए पहले', 'old': 'पुराने पहले', 'az': 'नाम A→Z', 'city': 'शहर के हिसाब से'};
 
 CardLook _look(VCard c) => kLooks[const [0, 2, 4, 3, 1][c.id.codeUnits.fold(0, (a, b) => a + b) % 5]];
 
@@ -41,7 +45,7 @@ Future<void> waTo(VCard c) async {
 }
 
 Future<void> mapTo(VCard c) async {
-  final q = [c.firm, c.addr].where((e) => e.isNotEmpty).join(', ');
+  final q = [c.firm, c.addr, if (!c.addr.contains(c.city)) c.city].where((e) => e.isNotEmpty).join(', ');
   if (q.isEmpty) return;
   await launchUrl(Uri.parse('geo:0,0?q=${Uri.encodeComponent(q)}'), mode: LaunchMode.externalApplication);
 }
@@ -120,6 +124,7 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
   Holder h = Holder();
   bool ready = false;
   String cat = ''; // '' = सभी, 'fav' = ख़ास, 'check' = जाँचें
+  String city = '', srcF = '', sort = 'new';
   String q = '';
   bool menu = false;
   late final fabA = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
@@ -151,13 +156,45 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
   }
 
   List<VCard> get _list {
-    var l = h.cards.where((c) => cat.isEmpty || (cat == 'fav' ? c.fav : (cat == 'check' ? c.check : c.cat == cat))).toList();
-    if (q.isNotEmpty) {
-      final s = q.toLowerCase();
-      l = h.cards.where((c) => c.search.contains(s)).toList();
+    final s = q.toLowerCase();
+    final l = h.cards
+        .where((c) =>
+            (cat.isEmpty || (cat == 'fav' ? c.fav : (cat == 'check' ? c.check : c.cat == cat))) &&
+            (city.isEmpty || c.city == city) &&
+            (srcF.isEmpty || c.src == srcF) &&
+            (s.isEmpty || c.search.contains(s)))
+        .toList();
+    switch (sort) {
+      case 'old':
+        l.sort((a, b) => a.t.compareTo(b.t));
+      case 'az':
+        l.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      case 'city':
+        l.sort((a, b) => a.city.compareTo(b.city) != 0 ? a.city.compareTo(b.city) : a.title.compareTo(b.title));
+      default:
+        l.sort((a, b) => b.t.compareTo(a.t));
     }
-    l.sort((a, b) => b.t.compareTo(a.t));
     return l;
+  }
+
+  int get _nFilters => (city.isNotEmpty ? 1 : 0) + (srcF.isNotEmpty ? 1 : 0) + (sort != 'new' ? 1 : 0);
+
+  Future<void> _filters() async {
+    final r = await openSheet<Map<String, String>>(context, _FilterSheet(h: h, city: city, src: srcF, sort: sort, cat: cat), h: 0.86);
+    if (r == null) return;
+    setState(() {
+      city = r['city'] ?? '';
+      srcF = r['src'] ?? '';
+      sort = r['sort'] ?? 'new';
+      cat = r['cat'] ?? cat;
+    });
+  }
+
+  Future<void> _excel() async {
+    final l = _list;
+    if (l.isEmpty) return;
+    final f = await exportExcel(l, h);
+    await Share.shareXFiles([XFile(f.path)], text: 'कार्ड होल्डर — ${l.length} कार्ड');
   }
 
   Future<void> _scan() async {
@@ -264,6 +301,22 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
         backgroundColor: B.ink,
         title: Text('कार्ड होल्डर', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
         actions: [
+          IconButton(
+            tooltip: 'Excel में निकालें',
+            onPressed: _excel,
+            icon: Icon(Icons.table_view_outlined, color: B.gold2),
+          ),
+          IconButton(
+            tooltip: 'छाँटें',
+            onPressed: _filters,
+            icon: Badge(
+              isLabelVisible: _nFilters > 0,
+              label: Text('$_nFilters'),
+              backgroundColor: B.gold,
+              textColor: B.onGold,
+              child: Icon(Icons.tune_rounded, color: B.gold2),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: InkWell(
@@ -284,54 +337,30 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
       body: !ready
           ? const SizedBox()
           : Stack(children: [
-              ListView(padding: const EdgeInsets.only(bottom: 110), children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
-                  child: TextField(
-                    onChanged: (v) => setState(() => q = v.trim()),
-                    style: TextStyle(color: B.txt),
-                    decoration: InputDecoration(hintText: 'नाम, दुकान, नंबर या शहर से खोजें', isDense: true, prefixIcon: Icon(Icons.search_rounded, color: B.dim)),
-                  ),
-                ),
-                SizedBox(
-                  height: 38,
-                  child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 14), children: [
-                    _chip('सभी', h.cards.length, cat.isEmpty, () => setState(() => cat = '')),
-                    if (checkN > 0) _chip('जाँचें', checkN, cat == 'check', () => setState(() => cat = 'check'), warn: true),
-                    if (h.cards.any((c) => c.fav)) _chip('⭐ ख़ास', h.cards.where((c) => c.fav).length, cat == 'fav', () => setState(() => cat = 'fav')),
-                    for (final c in usedCats) _chip(c.$2, h.count(c.$1), cat == c.$1, () => setState(() => cat = c.$1)),
-                  ]),
-                ),
-                InkWell(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CardScreen())),
-                  child: Container(
-                    margin: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                    decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.goldDeep)),
-                    child: Row(children: [
-                      Icon(Icons.badge_outlined, color: B.gold2, size: 20),
-                      const SizedBox(width: 9),
-                      Expanded(child: Text('मेरा कार्ड — बनाएँ और भेजें', style: TextStyle(color: B.txt, fontWeight: FontWeight.w600, fontSize: 13))),
-                      Icon(Icons.chevron_right_rounded, color: B.dim),
-                    ]),
-                  ),
-                ),
-                if (list.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(30, 50, 30, 0),
-                    child: Column(children: [
-                      Icon(Icons.style_outlined, size: 56, color: B.goldDeep),
-                      const SizedBox(height: 12),
-                      Text(
-                        q.isNotEmpty ? 'कुछ नहीं मिला' : 'अभी कोई कार्ड नहीं।\nनीचे + दबाएँ और किसी भी विज़िटिंग कार्ड, बिल बुक या दुकान के बोर्ड की फ़ोटो खींचें — सब अपने आप भर जाएगा।',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: B.dim, height: 1.6),
-                      ),
-                    ]),
-                  ),
-                for (final c in list)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              ListView.builder(
+                padding: const EdgeInsets.only(bottom: 110),
+                itemCount: 1 + (list.isEmpty ? 1 : list.length),
+                itemBuilder: (_, i) {
+                  if (i == 0) return _head(list.length, checkN, usedCats);
+                  if (list.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(30, 50, 30, 0),
+                      child: Column(children: [
+                        Icon(Icons.style_outlined, size: 56, color: B.goldDeep),
+                        const SizedBox(height: 12),
+                        Text(
+                          q.isNotEmpty || _nFilters > 0 || cat.isNotEmpty
+                              ? 'कुछ नहीं मिला'
+                              : 'अभी कोई कार्ड नहीं।\nनीचे + दबाएँ और किसी भी विज़िटिंग कार्ड, बिल बुक या दुकान के बोर्ड की फ़ोटो खींचें — सब अपने आप भर जाएगा।',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: B.dim, height: 1.6),
+                        ),
+                      ]),
+                    );
+                  }
+                  final c = list[i - 1];
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
                     child: FlipCard(
                       key: ValueKey(c.id),
                       front: CardFace(c: c, h: h, onOpen: () => _open(c), onCat: () => _moveCat(c)),
@@ -340,8 +369,9 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
                       onTapNoFlip: () => _open(c),
                       onLong: () => _moveCat(c),
                     ),
-                  ),
-              ]),
+                  );
+                },
+              ),
               if (menu)
                 Positioned.fill(
                   child: GestureDetector(onTap: () => _menu(false), child: FadeTransition(opacity: fabA, child: Container(color: Colors.black.withValues(alpha: 0.62)))),
@@ -370,6 +400,59 @@ class _HolderScreenState extends State<HolderScreen> with SingleTickerProviderSt
       ),
     );
   }
+
+  Widget _head(int n, int checkN, List<(String, String, String)> usedCats) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+          child: TextField(
+            onChanged: (v) => setState(() => q = v.trim()),
+            style: TextStyle(color: B.txt),
+            decoration: InputDecoration(hintText: 'नाम, दुकान, नंबर, शहर, GST से खोजें', isDense: true, prefixIcon: Icon(Icons.search_rounded, color: B.dim)),
+          ),
+        ),
+        SizedBox(
+          height: 38,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 14), children: [
+            _chip('सभी', h.cards.length, cat.isEmpty, () => setState(() => cat = '')),
+            if (checkN > 0) _chip('जाँचें', checkN, cat == 'check', () => setState(() => cat = 'check'), warn: true),
+            if (h.cards.any((c) => c.fav)) _chip('⭐ ख़ास', h.cards.where((c) => c.fav).length, cat == 'fav', () => setState(() => cat = 'fav')),
+            for (final c in usedCats) _chip(c.$2, h.count(c.$1), cat == c.$1, () => setState(() => cat = c.$1)),
+          ]),
+        ),
+        if (_nFilters > 0 || cat.isNotEmpty || q.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+            child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text('$n कार्ड', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800, fontSize: 12.5)),
+              if (city.isNotEmpty) _pill('📍 $city', () => setState(() => city = '')),
+              if (srcF.isNotEmpty) _pill(_srcName[srcF] ?? srcF, () => setState(() => srcF = '')),
+              if (sort != 'new') _pill(_sortName[sort] ?? sort, () => setState(() => sort = 'new')),
+            ]),
+          ),
+        InkWell(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CardScreen())),
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.goldDeep)),
+            child: Row(children: [
+              Icon(Icons.badge_outlined, color: B.gold2, size: 20),
+              const SizedBox(width: 9),
+              Expanded(child: Text('मेरा कार्ड — बनाएँ और भेजें', style: TextStyle(color: B.txt, fontWeight: FontWeight.w600, fontSize: 13))),
+              Icon(Icons.chevron_right_rounded, color: B.dim),
+            ]),
+          ),
+        ),
+      ]);
+
+  Widget _pill(String t, VoidCallback onX) => Container(
+        padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+        decoration: BoxDecoration(color: B.panel2, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.goldDeep)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(t, style: TextStyle(color: B.txt, fontSize: 11.5, fontWeight: FontWeight.w600)),
+          GestureDetector(onTap: onX, child: Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Icons.close_rounded, size: 15, color: B.dim))),
+        ]),
+      );
 
   Widget _chip(String t, int n, bool on, VoidCallback onTap, {bool warn = false}) => Padding(
         padding: const EdgeInsets.only(right: 6),
@@ -458,8 +541,29 @@ class CardFace extends StatelessWidget {
         gradient: LinearGradient(colors: L.bg, begin: Alignment.topLeft, end: Alignment.bottomRight),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: L.border, width: 1.2),
+        // 3D: पास की गहरी छाया + दूर की हल्की छाया + ऊपर से रोशनी
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: B.dark ? 0.55 : 0.22), blurRadius: 6, offset: const Offset(0, 3)),
+          BoxShadow(color: Colors.black.withValues(alpha: B.dark ? 0.45 : 0.18), blurRadius: 22, spreadRadius: -4, offset: const Offset(0, 14)),
+          BoxShadow(color: L.accent.withValues(alpha: 0.10), blurRadius: 30, spreadRadius: -10, offset: const Offset(0, 18)),
+        ],
       ),
       child: Stack(children: [
+        // चमक: ऊपर-बाएँ से हल्की रोशनी
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                stops: const [0, 0.35, 0.36, 1],
+                colors: [Colors.white.withValues(alpha: L.light ? 0.35 : 0.10), Colors.white.withValues(alpha: 0.02), Colors.transparent, Colors.black.withValues(alpha: L.light ? 0.03 : 0.12)],
+              ),
+            ),
+          ),
+        ),
+        // ऊपर का उभरा किनारा
+        Positioned(left: 14, right: 14, top: 0, child: Container(height: 1.2, color: Colors.white.withValues(alpha: L.light ? 0.7 : 0.18))),
         Positioned(right: -40, top: -50, child: Container(width: 140, height: 140, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: L.accent.withValues(alpha: 0.2))))),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 14, 12, 12),
@@ -482,8 +586,13 @@ class CardFace extends StatelessWidget {
               if (c.fav) Icon(Icons.star_rounded, color: L.accent, size: 18),
               if (c.hasPhoto && !big) Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Icons.flip_rounded, size: 16, color: L.accent.withValues(alpha: 0.7))),
             ]),
-            if (c.phones.isNotEmpty) line(Icons.phone_outlined, c.phones.take(big ? 3 : 2).map(_fmtPhone).join(' · ')),
-            line(Icons.location_on_outlined, c.addr),
+            if (c.phones.isNotEmpty && !big) line(Icons.phone_outlined, c.phones.take(2).map(_fmtPhone).join(' · ') + (c.phones.length > 2 ? '  +${c.phones.length - 2}' : '')),
+            if (big)
+              for (final p in c.phones) line(Icons.phone_outlined, '${_fmtPhone(p)}${c.plabels[p] != null ? '  · ${c.plabels[p]}' : ''}'),
+            line(Icons.location_on_outlined, c.addr.isEmpty ? c.place : c.addr),
+            if (c.city.isNotEmpty && !big && c.addr.isNotEmpty && !c.addr.contains(c.city))
+              Padding(padding: const EdgeInsets.only(top: 3, left: 22), child: Text(c.place, style: TextStyle(color: L.accent, fontSize: 11, fontWeight: FontWeight.w700))),
+            if (big && c.place.isNotEmpty && c.addr.isNotEmpty) line(Icons.map_outlined, '${c.place}${c.pin.isNotEmpty ? ' · ${c.pin}' : ''}'),
             if (big && c.gst.isNotEmpty) line(Icons.receipt_long_outlined, 'GST ${c.gst}'),
             if (big && c.email.isNotEmpty) line(Icons.mail_outline_rounded, c.email),
             if (big && c.web.isNotEmpty) line(Icons.language_rounded, c.web),
@@ -619,6 +728,7 @@ class FlipCard extends StatefulWidget {
 class _FlipCardState extends State<FlipCard> with SingleTickerProviderStateMixin {
   late final a = AnimationController(vsync: this, duration: const Duration(milliseconds: 480));
   double? _h;
+  bool pressed = false;
   final _k = GlobalKey();
 
   @override
@@ -642,11 +752,17 @@ class _FlipCardState extends State<FlipCard> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: flip,
+      onTapDown: (_) => setState(() => pressed = true),
+      onTapUp: (_) => setState(() => pressed = false),
+      onTapCancel: () => setState(() => pressed = false),
       onLongPress: widget.onLong,
       onHorizontalDragEnd: (d) {
         if ((d.primaryVelocity ?? 0).abs() > 200) flip();
       },
-      child: AnimatedBuilder(
+      child: AnimatedScale(
+        scale: pressed ? 0.965 : 1,
+        duration: const Duration(milliseconds: 140),
+        child: AnimatedBuilder(
         animation: a,
         builder: (_, __) {
           final v = Curves.easeInOut.transform(a.value);
@@ -666,6 +782,7 @@ class _FlipCardState extends State<FlipCard> with SingleTickerProviderStateMixin
                 : KeyedSubtree(key: _k, child: widget.front),
           );
         },
+      ),
       ),
     );
   }
@@ -765,6 +882,61 @@ class _ScanPageState extends State<ScanPage> {
   int added = 0;
   VCard? backFor; // पीछे की फ़ोटो किस कार्ड के लिए
   Rect frame = const Rect.fromLTWH(0.06, 0.3, 0.88, 0.3);
+  // अपने आप फ़ोटो
+  bool auto = true, streaming = false, looking = false, needClear = false;
+  int hits = 0, lastMs = 0;
+
+  Future<void> _stream(bool on) async {
+    final c = cam;
+    if (c == null) return;
+    try {
+      if (on && !streaming && auto) {
+        hits = 0;
+        await c.startImageStream(_frame);
+        streaming = true;
+      } else if (!on && streaming) {
+        streaming = false;
+        await c.stopImageStream();
+      }
+    } catch (_) {
+      streaming = false;
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _frame(CameraImage img) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (looking || busy || !auto || now - lastMs < 650) return;
+    lastMs = now;
+    looking = true;
+    try {
+      final rot = InputImageRotationValue.fromRawValue(cam!.description.sensorOrientation);
+      final fmt = InputImageFormatValue.fromRawValue(img.format.raw);
+      if (rot != null && fmt != null && img.planes.isNotEmpty) {
+        final input = InputImage.fromBytes(
+          bytes: img.planes.first.bytes,
+          metadata: InputImageMetadata(size: Size(img.width.toDouble(), img.height.toDouble()), rotation: rot, format: fmt, bytesPerRow: img.planes.first.bytesPerRow),
+        );
+        final r = await CardOcr.live.processImage(input);
+        final ok = CardOcr.looksReady(r, src);
+        if (needClear) {
+          // पिछला कार्ड अभी भी सामने है — पहले हटे, फिर अगला
+          if (!ok) needClear = false;
+          looking = false;
+          return;
+        }
+        hits = ok ? hits + 1 : 0;
+        if (mounted) setState(() {});
+        if (hits >= 2 && !busy && mounted) {
+          hits = 0;
+          looking = false;
+          await _shoot();
+          return;
+        }
+      }
+    } catch (_) {}
+    looking = false;
+  }
 
   @override
   void initState() {
@@ -776,7 +948,7 @@ class _ScanPageState extends State<ScanPage> {
     try {
       final cs = await availableCameras();
       final back = cs.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cs.first);
-      final c = CameraController(back, ResolutionPreset.veryHigh, enableAudio: false);
+      final c = CameraController(back, ResolutionPreset.veryHigh, enableAudio: false, imageFormatGroup: ImageFormatGroup.nv21);
       await c.initialize();
       await c.setFlashMode(FlashMode.off);
       try {
@@ -784,6 +956,7 @@ class _ScanPageState extends State<ScanPage> {
       } catch (_) {}
       if (!mounted) return;
       setState(() => cam = c);
+      await _stream(true);
     } catch (e) {
       if (mounted) setState(() => err = 'कैमरा नहीं खुला। सेटिंग में बोलो को कैमरे की अनुमति दें।');
     }
@@ -791,7 +964,15 @@ class _ScanPageState extends State<ScanPage> {
 
   @override
   void dispose() {
-    cam?.dispose();
+    auto = false;
+    final c = cam;
+    cam = null;
+    () async {
+      try {
+        if (streaming) await c?.stopImageStream();
+      } catch (_) {}
+      await c?.dispose();
+    }();
     super.dispose();
   }
 
@@ -799,6 +980,8 @@ class _ScanPageState extends State<ScanPage> {
     final c = cam;
     if (c == null || busy) return;
     setState(() => busy = true);
+    await _stream(false);
+    needClear = true;
     try {
       final x = await c.takePicture();
       final crop = src == 'board'
@@ -814,9 +997,12 @@ class _ScanPageState extends State<ScanPage> {
       r.photos = [path];
       await _review(r);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('फ़ोटो नहीं बनी, फिर से दबाएँ')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('फ़ोटो नहीं बनी, फिर से दबाएँ')));
     }
     if (mounted) setState(() => busy = false);
+    // अगला कार्ड — फिर से देखना शुरू
+    await Future.delayed(const Duration(milliseconds: 900));
+    if (mounted) await _stream(true);
   }
 
   Future<void> _review(VCard r) async {
@@ -841,14 +1027,19 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   Future<void> _gallery() async {
+    await _stream(false);
     final x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 92);
-    if (x == null) return;
+    if (x == null) {
+      await _stream(true);
+      return;
+    }
     setState(() => busy = true);
     final path = await _keepPhoto(x.path);
     final r = await CardOcr.read(path, src: src);
     r.photos = [path];
     if (mounted) setState(() => busy = false);
     await _review(r);
+    if (mounted) await _stream(true);
   }
 
   @override
@@ -923,6 +1114,28 @@ class _ScanPageState extends State<ScanPage> {
                       ? 'दुकान का बोर्ड / होर्डिंग फ्रेम में लें'
                       : (src == 'bill' ? 'बिल बुक का ऊपर वाला हिस्सा फ्रेम में' : 'कार्ड को फ्रेम के अंदर रखें'),
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15, shadows: [Shadow(blurRadius: 6)]),
+            ),
+            const SizedBox(height: 8),
+            GestureDetector(
+              onTap: () async {
+                auto = !auto;
+                await _stream(auto);
+                setState(() {});
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: auto ? (hits > 0 ? const Color(0xFF1F8A4C) : Colors.black54) : Colors.black54,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: auto ? const Color(0xFFF0D999) : Colors.white24),
+                ),
+                child: Text(
+                  !auto
+                      ? '⚡ अपने आप फ़ोटो: बंद (टैप करें)'
+                      : (needClear && added > 0 ? 'अगला कार्ड रखें…' : (hits > 0 ? '✓ कार्ड मिला — हिलाएँ नहीं…' : '⚡ अपने आप फ़ोटो: चालू — कार्ड ढूँढ रहे हैं')),
+                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
             ),
             const Spacer(),
             if (busy)
@@ -1007,7 +1220,11 @@ class _CardReviewState extends State<CardReview> {
   late final firm = TextEditingController(text: c.firm);
   late final name = TextEditingController(text: c.name);
   late final role = TextEditingController(text: c.role);
-  late final phones = TextEditingController(text: c.phones.join(', '));
+  late final List<TextEditingController> phs = c.phones.isEmpty ? [TextEditingController()] : [for (final p in c.phones) TextEditingController(text: p)];
+  late final List<TextEditingController> pls = c.phones.isEmpty ? [TextEditingController()] : [for (final p in c.phones) TextEditingController(text: c.plabels[p] ?? '')];
+  late final area = TextEditingController(text: c.area);
+  late final city = TextEditingController(text: c.city);
+  late final pin = TextEditingController(text: c.pin);
   late final addr = TextEditingController(text: c.addr);
   late final gst = TextEditingController(text: c.gst);
   late final email = TextEditingController(text: c.email);
@@ -1021,6 +1238,9 @@ class _CardReviewState extends State<CardReview> {
           if (c.name.isNotEmpty) 'name',
           if (c.phones.isNotEmpty) 'phones',
           if (c.addr.isNotEmpty) 'addr',
+          if (c.city.isNotEmpty) 'city',
+          if (c.area.isNotEmpty) 'area',
+          if (c.pin.isNotEmpty) 'pin',
           if (c.gst.isNotEmpty) 'gst',
           if (c.email.isNotEmpty) 'email',
           if (c.web.isNotEmpty) 'web',
@@ -1041,9 +1261,23 @@ class _CardReviewState extends State<CardReview> {
       ..note = note.text.trim()
       ..cat = cat
       ..check = false;
-    c.phones = CardOcr.phonesIn(phones.text);
-    if (c.phones.isEmpty) {
-      c.phones = phones.text.split(RegExp(r'[,/]')).map((e) => e.replaceAll(RegExp(r'\D'), '')).where((e) => e.length >= 6).toList();
+    c.phones = [];
+    c.plabels = {};
+    for (var i = 0; i < phs.length; i++) {
+      var d = phs[i].text.replaceAll(RegExp(r'\D'), '');
+      if (d.length == 12 && d.startsWith('91')) d = d.substring(2);
+      if (d.length < 6 || c.phones.contains(d)) continue;
+      c.phones.add(d);
+      if (pls[i].text.trim().isNotEmpty) c.plabels[d] = pls[i].text.trim();
+    }
+    c
+      ..area = area.text.trim()
+      ..city = city.text.trim()
+      ..pin = pin.text.replaceAll(RegExp(r'\D'), '');
+    if (c.city.isEmpty) {
+      final p = findPlace(c.addr, c.pin);
+      c.city = p.$2;
+      if (c.area.isEmpty) c.area = p.$1;
     }
   }
 
@@ -1070,7 +1304,7 @@ class _CardReviewState extends State<CardReview> {
           decoration: InputDecoration(
             labelText: label,
             isDense: true,
-            suffixIcon: autoF.contains(key) ? Padding(padding: const EdgeInsets.only(right: 10, top: 12), child: Text('✓ अपने आप', style: TextStyle(color: B.ok, fontSize: 11, fontWeight: FontWeight.w700))) : null,
+            suffixIcon: autoF.contains(key) ? Padding(padding: const EdgeInsets.only(right: 10, top: 12), child: Text(const {'area', 'city', 'pin'}.contains(key) ? '✓' : '✓ अपने आप', style: TextStyle(color: B.ok, fontSize: 11, fontWeight: FontWeight.w700))) : null,
             suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
           ),
         ),
@@ -1144,8 +1378,65 @@ class _CardReviewState extends State<CardReview> {
           const SizedBox(width: 8),
           Expanded(flex: 2, child: _f(role, 'पद', 'role')),
         ]),
-        _f(phones, 'मोबाइल (एक से ज़्यादा हों तो , लगाएँ)', 'phones', kb: TextInputType.phone),
+        for (var i = 0; i < phs.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: Row(children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: phs[i],
+                  keyboardType: TextInputType.phone,
+                  style: TextStyle(color: B.txt, fontSize: 14.5),
+                  decoration: InputDecoration(
+                    labelText: 'मोबाइल ${i + 1}',
+                    isDense: true,
+                    prefixIcon: Icon(Icons.phone_outlined, size: 18, color: B.gold2),
+                    suffixIcon: autoF.contains('phones') ? Padding(padding: const EdgeInsets.only(right: 8, top: 12), child: Text('✓', style: TextStyle(color: B.ok, fontWeight: FontWeight.w800))) : null,
+                    suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: pls[i],
+                  textCapitalization: TextCapitalization.words,
+                  style: TextStyle(color: B.txt, fontSize: 13.5),
+                  decoration: const InputDecoration(labelText: 'किसका', isDense: true),
+                ),
+              ),
+              IconButton(
+                onPressed: () => setState(() {
+                  phs.removeAt(i);
+                  pls.removeAt(i);
+                }),
+                icon: Icon(Icons.remove_circle_outline_rounded, color: B.dim, size: 20),
+              ),
+            ]),
+          ),
+        if (phs.length < 5)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() {
+                phs.add(TextEditingController());
+                pls.add(TextEditingController());
+              }),
+              icon: Icon(Icons.add_rounded, color: B.gold2, size: 18),
+              label: Text(phs.isEmpty ? 'मोबाइल नंबर जोड़ें' : 'एक और नंबर', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
+            ),
+          ),
+        const SizedBox(height: 4),
         _f(addr, 'पता', 'addr', lines: 2),
+        Row(children: [
+          Expanded(flex: 3, child: _f(area, 'इलाका / बाज़ार', 'area')),
+          const SizedBox(width: 8),
+          Expanded(flex: 3, child: _f(city, 'शहर', 'city')),
+          const SizedBox(width: 8),
+          Expanded(flex: 2, child: _f(pin, 'पिन', 'pin', kb: TextInputType.number)),
+        ]),
         _f(work, 'काम (एक लाइन)', 'work'),
         _f(gst, 'GST', 'gst', kb: TextInputType.text),
         _f(email, 'ईमेल', 'email', kb: TextInputType.emailAddress),
@@ -1330,6 +1621,13 @@ class _CardDetailState extends State<CardDetail> {
           big(Icons.person_add_alt_1_outlined, 'फ़ोन में सेव', () => saveContact(c)),
           big(Icons.share_outlined, 'भेजें', () => shareCard(c)),
         ]),
+        const SizedBox(height: 14),
+        OutlinedButton.icon(
+          onPressed: _toKhata,
+          style: OutlinedButton.styleFrom(foregroundColor: B.gold2, side: BorderSide(color: B.goldDeep), padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          icon: const Icon(Icons.menu_book_outlined),
+          label: const Text('उधार खाते में जोड़ें (सप्लायर / ग्राहक)', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
         if (c.check)
           Padding(
             padding: const EdgeInsets.only(top: 14),
@@ -1362,6 +1660,46 @@ class _CardDetailState extends State<CardDetail> {
     );
   }
 
+  Future<void> _toKhata() async {
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: B.panel,
+      builder: (s) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.all(14), child: Text('${c.title} को खाते में किस तरह जोड़ें?', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700))),
+          ListTile(leading: Icon(Icons.local_shipping_outlined, color: B.gold2), title: Text('सप्लायर (इनसे माल लेते हैं)', style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(s, 's')),
+          ListTile(leading: Icon(Icons.person_outline_rounded, color: B.gold2), title: Text('ग्राहक (इन्हें माल देते हैं)', style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(s, 'c')),
+        ]),
+      ),
+    );
+    if (kind == null) return;
+    final k = await Khata.load();
+    final ph = c.mobile.isNotEmpty ? c.mobile : c.phone;
+    final ex = ph.isEmpty ? null : k.list.where((x) => x.phone == ph).firstOrNull;
+    if (!mounted) return;
+    if (ex != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ये नंबर पहले से खाते में है: ${ex.name}')));
+      return;
+    }
+    final second = c.phones.where((p) => p != ph).firstOrNull ?? '';
+    k.list.add(KCustomer(
+      DateTime.now().microsecondsSinceEpoch.toString(),
+      c.firm.isNotEmpty ? c.firm : c.name,
+      ph,
+      cat: kind,
+      alias: [if (c.name.isNotEmpty && c.firm.isNotEmpty) c.name],
+      x: {
+        if (c.firm.isNotEmpty) 'firm': c.firm,
+        if (second.isNotEmpty) 'phone2': second,
+        if (c.email.isNotEmpty) 'email': c.email,
+        if (c.addr.isNotEmpty || c.place.isNotEmpty) 'addr': [c.addr, if (!c.addr.contains(c.city)) c.place].where((e) => e.isNotEmpty).join(', '),
+        if (c.gst.isNotEmpty) 'gst': c.gst,
+      },
+    ));
+    await k.save();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('✓ ${c.title} ${kind == 's' ? 'सप्लायर' : 'ग्राहक'} के रूप में खाते में जुड़ गए')));
+  }
+
   Future<void> _callPick() async {
     if (c.phones.length == 1) return callTo(c.phone);
     final p = await showModalBottomSheet<String>(
@@ -1369,10 +1707,138 @@ class _CardDetailState extends State<CardDetail> {
       backgroundColor: B.panel,
       builder: (s) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final p in c.phones) ListTile(leading: Icon(Icons.phone_outlined, color: B.gold2), title: Text(_fmtPhone(p), style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(s, p)),
+          for (final p in c.phones) ListTile(leading: Icon(Icons.phone_outlined, color: B.gold2), title: Text(_fmtPhone(p), style: TextStyle(color: B.txt)), subtitle: c.plabels[p] == null ? null : Text(c.plabels[p]!, style: TextStyle(color: B.dim)), onTap: () => Navigator.pop(s, p)),
         ]),
       ),
     );
     if (p != null) callTo(p);
   }
+}
+
+// ═════════════ छाँटें: कैटेगरी · शहर · कहाँ से · क्रम ═════════════
+class _FilterSheet extends StatefulWidget {
+  final Holder h;
+  final String city, src, sort, cat;
+  const _FilterSheet({required this.h, required this.city, required this.src, required this.sort, required this.cat});
+  @override
+  State<_FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends State<_FilterSheet> {
+  late String city = widget.city, src = widget.src, sort = widget.sort, cat = widget.cat;
+
+  int get _n => widget.h.cards
+      .where((c) =>
+          (cat.isEmpty || (cat == 'fav' ? c.fav : (cat == 'check' ? c.check : c.cat == cat))) &&
+          (city.isEmpty || c.city == city) &&
+          (src.isEmpty || c.src == src))
+      .length;
+
+  Widget _chips(List<(String, String)> o, String cur, void Function(String) on, {Map<String, int>? counts}) => Wrap(spacing: 7, runSpacing: 7, children: [
+        for (final x in o)
+          ChoiceChip(
+            label: Text(counts != null && counts[x.$1] != null ? '${x.$2}  ${counts[x.$1]}' : x.$2),
+            selected: cur == x.$1,
+            showCheckmark: false,
+            selectedColor: B.gold,
+            backgroundColor: B.panel2,
+            side: BorderSide(color: cur == x.$1 ? B.gold : B.line),
+            labelStyle: TextStyle(color: cur == x.$1 ? B.onGold : B.txt, fontWeight: FontWeight.w600, fontSize: 12.5),
+            onSelected: (_) => setState(() => on(cur == x.$1 && x.$1.isNotEmpty ? '' : x.$1)),
+          ),
+      ]);
+
+  Widget _t(String s) => Padding(padding: const EdgeInsets.only(top: 16, bottom: 8), child: Text(s, style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800, fontSize: 14)));
+
+  @override
+  Widget build(BuildContext context) {
+    final h = widget.h;
+    final cities = h.cities;
+    final srcCount = <String, int>{};
+    for (final c in h.cards) {
+      srcCount[c.src] = (srcCount[c.src] ?? 0) + 1;
+    }
+    return Scaffold(
+      backgroundColor: B.ink,
+      appBar: AppBar(
+        backgroundColor: B.ink,
+        automaticallyImplyLeading: false,
+        title: Text('छाँटें', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w700)),
+        actions: [
+          TextButton(
+            onPressed: () => setState(() {
+              city = '';
+              src = '';
+              sort = 'new';
+              cat = '';
+            }),
+            child: Text('सब हटाएँ', style: TextStyle(color: B.dim)),
+          ),
+          closeX(context),
+        ],
+      ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 20), children: [
+        _t('📍 शहर'),
+        if (cities.isEmpty)
+          Text('अभी किसी कार्ड में शहर नहीं मिला', style: TextStyle(color: B.dim, fontSize: 12.5))
+        else
+          _chips([('', 'सभी शहर'), for (final c in cities) (c.$1, c.$1)], city, (v) => city = v, counts: {for (final c in cities) c.$1: c.$2}),
+        _t('🗂️ कैटेगरी'),
+        _chips([
+          ('', 'सभी'),
+          if (h.cards.any((c) => c.fav)) ('fav', '⭐ ख़ास'),
+          if (h.cards.any((c) => c.check)) ('check', 'जाँचें'),
+          for (final c in h.cats.where((c) => h.count(c.$1) > 0)) (c.$1, '${c.$3} ${c.$2}'),
+        ], cat, (v) => cat = v, counts: {for (final c in h.cats) c.$1: h.count(c.$1)}),
+        _t('📸 कहाँ से लिया'),
+        _chips([('', 'सभी'), ('card', 'विज़िटिंग कार्ड'), ('bill', 'बिल बुक'), ('board', 'बोर्ड / होर्डिंग'), ('hand', 'हाथ से')], src, (v) => src = v, counts: srcCount),
+        _t('↕ क्रम'),
+        _chips([('new', 'नए पहले'), ('old', 'पुराने पहले'), ('az', 'नाम A→Z'), ('city', 'शहर के हिसाब से')], sort, (v) => sort = v.isEmpty ? 'new' : v),
+      ]),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+          child: SizedBox(
+            height: 52,
+            child: FilledButton(
+              onPressed: () => Navigator.pop(context, {'city': city, 'src': src, 'sort': sort, 'cat': cat}),
+              style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+              child: Text('✓ $_n कार्ड दिखाएँ', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ═════════════ Excel में निकालें ═════════════
+Future<File> exportExcel(List<VCard> l, Holder h) async {
+  final x = xl.Excel.createExcel();
+  final name = x.getDefaultSheet() ?? 'Sheet1';
+  final sh = x[name];
+  const head = ['दुकान / फ़र्म', 'नाम', 'पद', 'मोबाइल 1', 'मोबाइल 2', 'मोबाइल 3', 'पता', 'इलाका', 'शहर', 'पिन', 'GST', 'ईमेल', 'वेबसाइट', 'काम', 'कैटेगरी', 'कहाँ से', 'नोट', 'जोड़ा'];
+  sh.appendRow([for (final t in head) xl.TextCellValue(t)]);
+  for (var i = 0; i < head.length; i++) {
+    sh.cell(xl.CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).cellStyle = xl.CellStyle(bold: true);
+  }
+  String ph(VCard c, int i) => i < c.phones.length ? '${_fmtPhone(c.phones[i])}${c.plabels[c.phones[i]] != null ? ' (${c.plabels[c.phones[i]]})' : ''}' : '';
+  for (final c in l) {
+    sh.appendRow([
+      for (final v in [
+        c.firm, c.name, c.role, ph(c, 0), ph(c, 1), ph(c, 2), c.addr, c.area, c.city, c.pin, c.gst, c.email, c.web, c.work, //
+        c.cat.isEmpty ? '' : h.cat(c.cat).$2, _srcName[c.src] ?? '', c.note, _d(c.t),
+      ])
+        xl.TextCellValue(v),
+    ]);
+  }
+  for (var i = 0; i < head.length; i++) {
+    sh.setColumnWidth(i, i == 6 ? 40 : (i == 0 ? 28 : 18));
+  }
+  final bytes = x.save()!;
+  final dir = await getTemporaryDirectory();
+  final now = DateTime.now();
+  final f = File('${dir.path}/कार्ड_होल्डर_${now.day}-${now.month}-${now.year}.xlsx');
+  await f.writeAsBytes(bytes);
+  return f;
 }

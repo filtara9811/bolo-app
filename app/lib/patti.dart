@@ -16,8 +16,10 @@ import 'dart:typed_data';
 import 'dart:io';
 import 'pin.dart';
 import 'khata_more.dart';
+import 'holder_data.dart';
 
 part 'patti_khata.dart';
+part 'patti_cards.dart';
 
 /// हर ऐप के ऊपर तैरने वाली पट्टी (अलग इंजन में चलती है)
 class PattiApp extends StatelessWidget {
@@ -73,16 +75,17 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
   Timer? _tick;
 
   // खाते में पॉपअप बड़ा (ऐप जैसा), QR में पहले जैसा
-  int get _panelW => ovApp == 'udhar' ? math.min(300, (scrW - kSmallW - 6).floor()) : kPanelW;
+  bool get _bigApp => ovApp == 'udhar' || ovApp == 'vcard';
+  int get _panelW => _bigApp ? math.min(300, (scrW - kSmallW - 6).floor()) : kPanelW;
   int get _openW => _panelW + kSmallW;
-  int get _openH => ovApp == 'udhar' ? math.min(620, (scrH * 0.8).floor()) : kOpenH;
+  int get _openH => _bigApp ? math.min(620, (scrH * 0.8).floor()) : kOpenH;
 
   /// खुले पॉपअप का आकार + कीबोर्ड की अनुमति
   Future<void> _applyWin() async {
     try {
       await FlutterOverlayWindow.resizeOverlay(_openW, _openH, false);
       await FlutterOverlayWindow.moveOverlay(OverlayPosition(0, 0));
-      await FlutterOverlayWindow.updateFlag(ovApp == 'udhar' ? OverlayFlag.focusPointer : OverlayFlag.defaultFlag);
+      await FlutterOverlayWindow.updateFlag(_bigApp ? OverlayFlag.focusPointer : OverlayFlag.defaultFlag);
     } catch (_) {}
   }
 
@@ -266,9 +269,9 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
             Text('${now.day}', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white, height: 1.05)),
             Text(_hiMon[now.month - 1], style: TextStyle(fontSize: 8.5, color: Color(0xFFB9D8C6), height: 1.1)),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(ovApp == 'udhar' ? Icons.menu_book_outlined : Icons.qr_code_2_rounded, size: 11, color: _gl),
+              Icon(ovApp == 'udhar' ? Icons.menu_book_outlined : (ovApp == 'vcard' ? Icons.badge_outlined : Icons.qr_code_2_rounded), size: 11, color: _gl),
               SizedBox(width: 2),
-              Text(ovApp == 'udhar' ? 'खाता' : 'QR', style: TextStyle(fontSize: 9, color: _gl, height: 1.2)),
+              Text(ovApp == 'udhar' ? 'खाता' : (ovApp == 'vcard' ? 'कार्ड' : 'QR'), style: TextStyle(fontSize: 9, color: _gl, height: 1.2)),
             ]),
             SizedBox(height: 3),
             Container(
@@ -302,7 +305,13 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
     final Widget content = switch (view) {
       _V.pad => _pad(),
       _V.history => _history(),
-      _ => ovApp == 'udhar'
+      _ => ovApp == 'vcard'
+          ? _PopCards(
+              onClose: () => _size(_M.small),
+              onApps: () => setState(() => view = view == _V.apps ? _V.qr : _V.apps),
+              onKeyboard: _kb,
+            )
+          : ovApp == 'udhar'
           ? _PopKhata(
               key: _khKey,
               onClose: () => _size(_M.small),
@@ -323,7 +332,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
         Padding(
           padding: EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(children: [
-            if (view != _V.history && ovApp != 'udhar') _header(),
+            if (view != _V.history && !_bigApp) _header(),
             Expanded(
               child: AnimatedSwitcher(
                 duration: Duration(milliseconds: 200),
@@ -530,7 +539,7 @@ class _PattiState extends State<_Patti> with TickerProviderStateMixin {
       ]);
 
   // ───── लोगो दबाया: पॉपअप में कौन सा ऐप दिखे ─────
-  static const _switchApps = ['qr', 'udhar', 'bill', 'remind', 'read', 'naap'];
+  static const _switchApps = ['qr', 'udhar', 'vcard', 'bill', 'remind', 'read'];
 
   Future<void> _pickOvApp(String id) async {
     final p = await SharedPreferences.getInstance();
