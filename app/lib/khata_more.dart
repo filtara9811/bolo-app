@@ -43,7 +43,7 @@ Widget remBadge(Widget avatar, bool on) => !on
         ),
       ]);
 
-Widget _head(BuildContext context, String title, {String sub = ''}) => Padding(
+Widget _head(BuildContext context, String title, {String sub = '', VoidCallback? onClose}) => Padding(
       padding: const EdgeInsets.fromLTRB(18, 4, 6, 6),
       child: Row(children: [
         Expanded(
@@ -52,7 +52,7 @@ Widget _head(BuildContext context, String title, {String sub = ''}) => Padding(
             if (sub.isNotEmpty) Text(sub, style: TextStyle(color: B.dim, fontSize: 12)),
           ]),
         ),
-        closeX(context),
+        closeX(context, onTap: onClose),
       ]),
     );
 
@@ -60,7 +60,9 @@ Widget _head(BuildContext context, String title, {String sub = ''}) => Padding(
 class ReminderSheet extends StatefulWidget {
   final KCustomer c;
   final Khata k;
-  const ReminderSheet({super.key, required this.c, required this.k});
+  final VoidCallback? onDone; // पॉपअप में: Navigator की जगह
+  final bool compact;
+  const ReminderSheet({super.key, required this.c, required this.k, this.onDone, this.compact = false});
   @override
   State<ReminderSheet> createState() => _ReminderSheetState();
 }
@@ -117,6 +119,17 @@ class _ReminderSheetState extends State<ReminderSheet> {
   Future<void> _time() async {
     if (active == null) return;
     final s = sel[active]!;
+    if (widget.compact) {
+      // पॉपअप छोटा है — टैप करते ही अगला समय
+      const pre = [(9, 0), (10, 0), (13, 0), (16, 0), (18, 0), (20, 0)];
+      final i = pre.indexWhere((p) => p.$1 == s['h'] && p.$2 == s['mi']);
+      final n = pre[(i + 1) % pre.length];
+      setState(() {
+        s['h'] = n.$1;
+        s['mi'] = n.$2;
+      });
+      return;
+    }
     final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: s['h'] as int, minute: s['mi'] as int));
     if (t == null) return;
     setState(() {
@@ -137,7 +150,12 @@ class _ReminderSheetState extends State<ReminderSheet> {
         }
     ];
     await widget.k.save();
-    if (mounted) Navigator.pop(context, true);
+    if (!mounted) return;
+    if (widget.onDone != null) {
+      widget.onDone!();
+    } else {
+      Navigator.pop(context, true);
+    }
   }
 
   @override
@@ -151,7 +169,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
     return Scaffold(
       backgroundColor: B.ink,
       body: Column(children: [
-        _head(context, '🔔 याद दिलाएँ', sub: '${c.name} · ${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'}'),
+        _head(context, '🔔 याद दिलाएँ', sub: '${c.name} · ${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'}', onClose: widget.onDone),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 12), children: [
             Container(
@@ -611,5 +629,111 @@ Future<void> shareStatement(BuildContext context, KCustomer c) async {
     await Share.shareXFiles([XFile(f.path, mimeType: 'application/pdf')], text: '${c.name} जी — आपका हिसाब 🙏');
   } catch (e) {
     msgr.showSnackBar(SnackBar(content: Text('PDF नहीं बना: $e')));
+  }
+}
+
+// ═════════════ पुराने बाकी — सबको एक साथ याद ═════════════
+class BulkRemind extends StatefulWidget {
+  final Khata k;
+  const BulkRemind({super.key, required this.k});
+  @override
+  State<BulkRemind> createState() => _BulkRemindState();
+}
+
+class _BulkRemindState extends State<BulkRemind> {
+  int days = 30;
+  int after = 1; // कितने दिन बाद याद
+  int hour = 10;
+  final off = <String>{}; // जिन्हें हटाया
+
+  List<KCustomer> get match {
+    final cut = DateTime.now().subtract(Duration(days: days)).millisecondsSinceEpoch;
+    return widget.k.list.where((c) => !c.supplier && c.bal > 0 && c.last < cut).toList()..sort((a, b) => b.bal.compareTo(a.bal));
+  }
+
+  Widget _chips<T>(List<(T, String)> o, T cur, void Function(T) on) => Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final x in o)
+          ChoiceChip(
+            label: Text(x.$2),
+            selected: cur == x.$1,
+            showCheckmark: false,
+            selectedColor: B.gold,
+            backgroundColor: B.panel2,
+            labelStyle: TextStyle(color: cur == x.$1 ? B.onGold : B.txt, fontWeight: FontWeight.w600),
+            onSelected: (_) => setState(() => on(x.$1)),
+          ),
+      ]);
+
+  Future<void> _save() async {
+    final n = DateTime.now();
+    final at = DateTime(n.year, n.month, n.day + after, hour).millisecondsSinceEpoch;
+    var cnt = 0;
+    for (final c in match) {
+      if (off.contains(c.id)) continue;
+      c.rems.removeWhere((r) => (r['t'] as num).toInt() == at);
+      c.rems.add({'t': at, 'm': ''});
+      cnt++;
+    }
+    await widget.k.save();
+    if (!mounted) return;
+    Navigator.pop(context, cnt);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = match;
+    final on = m.where((c) => !off.contains(c.id)).toList();
+    final sum = on.fold<double>(0, (a, c) => a + c.bal);
+    return Scaffold(
+      backgroundColor: B.ink,
+      body: Column(children: [
+        _head(context, '🔔 सबको एक साथ याद', sub: 'जिनका बाकी पुराना हो गया'),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 12), children: [
+            Text('कितने दिन से कोई लेन-देन नहीं?', style: TextStyle(color: B.dim, fontSize: 12.5)),
+            const SizedBox(height: 6),
+            _chips<int>([(7, '7 दिन'), (15, '15 दिन'), (30, '30 दिन'), (60, '60 दिन')], days, (v) => days = v),
+            const SizedBox(height: 12),
+            Text('कब याद दिलाएँ?', style: TextStyle(color: B.dim, fontSize: 12.5)),
+            const SizedBox(height: 6),
+            _chips<int>([(0, 'आज'), (1, 'कल'), (3, '3 दिन बाद'), (7, '7 दिन बाद')], after, (v) => after = v),
+            const SizedBox(height: 6),
+            _chips<int>([(10, 'सुबह 10'), (13, 'दोपहर 1'), (18, 'शाम 6'), (20, 'रात 8')], hour, (v) => hour = v),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.goldDeep)),
+              child: Text(m.isEmpty ? 'ऐसा कोई ग्राहक नहीं ✓' : '${on.length} ग्राहक · कुल ${rs(sum)} बाकी', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800)),
+            ),
+            for (final c in m)
+              CheckboxListTile(
+                value: !off.contains(c.id),
+                onChanged: (v) => setState(() => v == true ? off.remove(c.id) : off.add(c.id)),
+                activeColor: B.gold,
+                checkColor: B.onGold,
+                contentPadding: EdgeInsets.zero,
+                title: Text(c.name, style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
+                subtitle: Text('आख़िरी लेन-देन ${_dsy(DateTime.fromMillisecondsSinceEpoch(c.last))}', style: TextStyle(color: B.dim, fontSize: 11.5)),
+                secondary: Text(rs(c.bal), style: TextStyle(color: _red, fontWeight: FontWeight.w800)),
+              ),
+          ]),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton(
+                onPressed: on.isEmpty ? null : _save,
+                style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                child: Text('✓ ${on.length} को याद लगाएँ', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
   }
 }

@@ -7,6 +7,7 @@ import 'native.dart';
 import 'wallet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'patti.dart';
+import 'patti_ctl.dart';
 import 'theme.dart';
 import 'khata_data.dart';
 
@@ -17,6 +18,7 @@ Future<void> main() async {
   ThemeCtl.apply(p.getString('themeMode') ?? 'dark');
   runApp(BoloApp());
   _refreshLock();
+  WidgetsBinding.instance.addPostFrameCallback((_) => saveScreen());
   Khata.load().then((k) => k.syncReminders()); // फ़ोन रीस्टार्ट के बाद भी याद फिर से तय
 }
 

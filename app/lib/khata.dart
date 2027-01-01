@@ -292,9 +292,24 @@ class _KhataScreenState extends State<KhataScreen> with WidgetsBindingObserver {
               trailing: sort == o.$1 ? Icon(Icons.check_rounded, color: B.gold2) : null,
               onTap: () => Navigator.pop(s, o.$1),
             ),
+          Divider(color: B.line),
+          ListTile(
+            leading: Icon(Icons.notifications_active_outlined, color: B.gold2),
+            title: Text('पुराने बाकी — सबको एक साथ याद', style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
+            onTap: () => Navigator.pop(s, 'bulk'),
+          ),
         ]),
       ),
     );
+    if (r == 'bulk') {
+      if (!mounted) return;
+      final n = await openSheet<int>(context, BulkRemind(k: k), h: 0.9);
+      if (n != null && n > 0 && mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('✓ $n ग्राहकों को याद लग गई')));
+      }
+      return;
+    }
     if (r != null) setState(() => sort = r);
   }
 

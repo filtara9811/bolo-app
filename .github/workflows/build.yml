@@ -89,7 +89,7 @@ jobs:
           if 'android:allowBackup' not in s:
               s=s.replace('<application','<application android:allowBackup="true"',1)
           perms=''.join('    <uses-permission android:name="android.permission.%s"/>\n'%p for p in [
-            'INTERNET','SYSTEM_ALERT_WINDOW','FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','POST_NOTIFICATIONS','VIBRATE','CAMERA','RECORD_AUDIO'])
+            'INTERNET','SYSTEM_ALERT_WINDOW','FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','POST_NOTIFICATIONS','VIBRATE','CAMERA','RECORD_AUDIO','SCHEDULE_EXACT_ALARM','REQUEST_IGNORE_BATTERY_OPTIMIZATIONS','RECEIVE_BOOT_COMPLETED'])
           perms+='    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n'
           s=s.replace('<application','%s    <application'%perms,1)
           comp='''

@@ -56,7 +56,13 @@ class ReminderReceiver : BroadcastReceiver() {
         fun schedule(ctx: Context, id: Int, at: Long, title: String, text: String, wa: String) {
             val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val p = pi(ctx, id, title, text, wa)
-            if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p) else am.set(AlarmManager.RTC_WAKEUP, at, p)
+            try {
+                if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+                else if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+                else am.setExact(AlarmManager.RTC_WAKEUP, at, p)
+            } catch (e: SecurityException) {
+                if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p) else am.set(AlarmManager.RTC_WAKEUP, at, p)
+            }
         }
 
         fun cancel(ctx: Context, id: Int) {

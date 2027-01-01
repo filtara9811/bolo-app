@@ -18,7 +18,7 @@ const kSupaAnon =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdveXZoZ3BmeGpweGt5dHBlaWdyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI2MDU4NzMsImV4cCI6MjEwODE4MTg3M30.5IYnhNkUtzjr8IvPoKezo-qnU1cLbXLbND9Kh6wOcmg';
 
 /// जिन ऐप का पूरा काम अभी बना है
-const kReady = {'qr', 'udhar'};
+const kReady = {'qr', 'udhar', 'vcard'};
 
 /// बोलो v1 के 10 ऐप (एडमिन पैनल से बदलेंगे)
 const kStarter = ['qr', 'read', 'speak', 'snip', 'bill', 'udhar', 'remind', 'med', 'emi', 'naap'];
@@ -94,9 +94,16 @@ class Store {
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     owned = (p.getStringList('owned') ?? kStarter).toSet();
+    // नया तैयार ऐप — एक बार अपने आप जोड़ें
+    if (!(p.getBool('got_vcard') ?? false)) {
+      owned.add('vcard');
+      await p.setStringList('owned', owned.toList());
+      await p.setBool('got_vcard', true);
+    }
+    if (!active.contains('vcard')) active.add('vcard');
     patti = p.getBool('patti') ?? false;
     final a = p.getStringList('active');
-    if (a != null && a.isNotEmpty) active = a.toSet();
+    if (a != null && a.isNotEmpty) active = {...a, 'vcard'};
   }
 
   Future<void> add(String id) async {
@@ -127,7 +134,7 @@ class Store {
       if (r.statusCode != 200) return;
       final L = (jsonDecode(r.body) as List).map((e) => '${e['id']}').toSet();
       if (L.isEmpty) return;
-      active = L;
+      active = {...L, ...kReady};
       final p = await SharedPreferences.getInstance();
       await p.setStringList('active', L.toList());
     } catch (_) {}

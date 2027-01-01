@@ -10,6 +10,17 @@ const kPanelW = 262; // पॉपअप, पट्टी के बगल मे
 const kOpenW = kPanelW + kSmallW, kOpenH = 530; // टैप = पॉपअप + पट्टी
 const kRaniW = kPanelW + kSmallW, kRaniH = 470; // दबाकर रखें = रानी + पट्टी
 
+/// पट्टी के इंजन को फ़ोन की स्क्रीन का माप चाहिए (पॉपअप का आकार)
+Future<void> saveScreen() async {
+  try {
+    final v = ui.PlatformDispatcher.instance.views.first;
+    if (v.physicalSize.width <= 0) return;
+    final p = await SharedPreferences.getInstance();
+    await p.setDouble('scrW', v.physicalSize.width / v.devicePixelRatio);
+    await p.setDouble('scrH', v.physicalSize.height / v.devicePixelRatio);
+  } catch (_) {}
+}
+
 class Patti {
   static Future<bool> ok() async {
     try {
@@ -35,6 +46,7 @@ class Patti {
       final views = ui.PlatformDispatcher.instance.views;
       final dpr = views.isNotEmpty ? views.first.devicePixelRatio : (p.getDouble('dpr') ?? 2.75);
       await p.setDouble('dpr', dpr);
+      await saveScreen();
       await FlutterOverlayWindow.showOverlay(
         width: (kSmallW * dpr).round(),
         height: (kSmallH * dpr).round(),

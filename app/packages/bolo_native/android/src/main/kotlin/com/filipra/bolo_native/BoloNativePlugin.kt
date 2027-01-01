@@ -20,6 +20,14 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.PluginRegistry
 import android.app.Activity
 import android.provider.ContactsContract
+import android.provider.Settings
+import android.net.Uri
+import android.os.Bundle
+import android.os.PowerManager
+import android.app.AlarmManager
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
@@ -48,6 +56,55 @@ class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activit
         r.success(null)
         return true
     }
+
+    private var sr: SpeechRecognizer? = null
+
+    private fun startListen(result: MethodChannel.Result) {
+        main.post {
+            try {
+                if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { result.success(mapOf("err" to "na")); return@post }
+                sr?.destroy()
+                val r = SpeechRecognizer.createSpeechRecognizer(ctx)
+                sr = r
+                var done = false
+                fun fin(v: Any?) {
+                    if (done) return
+                    done = true
+                    try { r.destroy() } catch (e: Exception) {}
+                    if (sr === r) sr = null
+                    result.success(v)
+                }
+                r.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(p: Bundle?) { try { ch.invokeMethod("listenState", "ready") } catch (e: Exception) {} }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(v: Float) {}
+                    override fun onBufferReceived(b: ByteArray?) {}
+                    override fun onEndOfSpeech() { try { ch.invokeMethod("listenState", "end") } catch (e: Exception) {} }
+                    override fun onError(e: Int) { fin(mapOf("err" to e.toString())) }
+                    override fun onResults(b: Bundle?) {
+                        val l = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        fin(mapOf("text" to (l?.firstOrNull() ?: "")))
+                    }
+                    override fun onPartialResults(b: Bundle?) {
+                        val l = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val t = l?.firstOrNull() ?: return
+                        try { ch.invokeMethod("partial", t) } catch (e: Exception) {}
+                    }
+                    override fun onEvent(t: Int, b: Bundle?) {}
+                })
+                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName)
+                r.startListening(i)
+            } catch (e: Exception) { result.success(mapOf("err" to (e.message ?: "x"))) }
+        }
+    }
+
+    private fun startAct(i: Intent): Boolean = try {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ctx.startActivity(i); true
+    } catch (e: Exception) { false }
 
     private lateinit var ch: MethodChannel
     private lateinit var ctx: Context
@@ -177,6 +234,71 @@ class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activit
                     a.startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 7301)
                 } catch (e: Exception) { pickRes = null; result.success(null) }
             }
+            // आवाज़ सुनना — पॉपअप में भी चलता है (ऐप खोले बिना)
+            "listen" -> startListen(result)
+            "stopListen" -> { main.post { try { sr?.stopListening() } catch (e: Exception) {} }; result.success(true) }
+            // किसी लिंक/WhatsApp/डायल को खोलना (पॉपअप से भी)
+            "view" -> {
+                val u = call.argument<String>("u") ?: return result.success(false)
+                val a = call.argument<String>("a") ?: Intent.ACTION_VIEW
+                result.success(startAct(Intent(a, Uri.parse(u))))
+            }
+            // बैटरी / अलार्म की हालत
+            "keepAlive" -> {
+                val pw = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+                val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                result.success(mapOf(
+                    "battery" to (Build.VERSION.SDK_INT < 23 || pw.isIgnoringBatteryOptimizations(ctx.packageName)),
+                    "exact" to (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()),
+                    "brand" to Build.MANUFACTURER.lowercase(),
+                ))
+            }
+            "openSetting" -> {
+                val w = call.argument<String>("w") ?: ""
+                val pkg = Uri.parse("package:${ctx.packageName}")
+                val ok = when (w) {
+                    "battery" -> (Build.VERSION.SDK_INT >= 23 && startAct(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg))) ||
+                        startAct(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    "exact" -> Build.VERSION.SDK_INT >= 31 && startAct(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))
+                    "autostart" -> {
+                        val cands = listOf(
+                            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+                            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+                            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+                            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+                            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+                            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+                            ComponentName("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"),
+                            ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+                        )
+                        cands.any { startAct(Intent().setComponent(it)) } || startAct(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+                    }
+                    else -> startAct(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+                }
+                result.success(ok)
+            }
+            // फ़ोटो गैलरी में सेव (Pictures/Bolo)
+            "saveImage" -> {
+                val bytes = call.argument<ByteArray>("b") ?: return result.success(false)
+                val name = call.argument<String>("n") ?: "bolo_${System.currentTimeMillis()}.png"
+                bg(result) {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        val v = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Bolo")
+                        }
+                        val uri = ctx.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: return@bg false
+                        ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        true
+                    } else {
+                        val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Bolo")
+                        dir.mkdirs()
+                        java.io.File(dir, name).writeBytes(bytes)
+                        true
+                    }
+                }
+            }
             "remSync" -> {
                 val sp = ctx.getSharedPreferences("bolo_rem", Context.MODE_PRIVATE)
                 for (old in (sp.getString("ids", "") ?: "").split(",").filter { it.isNotEmpty() }) {
@@ -185,6 +307,8 @@ class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activit
                 val l = call.argument<List<Map<String, Any>>>("l") ?: emptyList()
                 val ids = mutableListOf<String>()
                 val now = System.currentTimeMillis()
+                val arr = org.json.JSONArray()
+                for (m in l) arr.put(org.json.JSONObject(m))
                 for (m in l) {
                     val id = (m["id"] as Number).toInt()
                     val at = (m["t"] as Number).toLong()
@@ -192,7 +316,7 @@ class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activit
                     ReminderReceiver.schedule(ctx, id, at, "${m["title"]}", "${m["text"]}", "${m["wa"]}")
                     ids.add(id.toString())
                 }
-                sp.edit().putString("ids", ids.joinToString(",")).apply()
+                sp.edit().putString("ids", ids.joinToString(",")).putString("list", arr.toString()).apply()
                 result.success(ids.size)
             }
             else -> result.notImplemented()

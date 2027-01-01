@@ -9,6 +9,8 @@ import 'backup.dart';
 import 'pin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
+import 'card.dart';
+import 'keep_alive.dart';
 import 'khata_data.dart';
 import 'wallet.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -126,6 +128,10 @@ void openMiniApp(BuildContext context, String id) {
   }
   if (id == 'udhar' || id == 'udhar:voice') {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => KhataScreen(startVoice: id == 'udhar:voice')));
+    return;
+  }
+  if (id == 'vcard') {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => CardScreen()));
     return;
   }
   final a = appById(id);
@@ -573,6 +579,8 @@ class ProfileTab extends StatelessWidget {
       const SettingsCard(),
       _row(context, Icons.cloud_upload_outlined, 'बैकअप और डेटा', 'Google Drive बैकअप, फ़ाइल बनाएँ, वापस लाएँ',
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => BackupScreen()))),
+      _row(context, Icons.battery_charging_full_rounded, 'बोलो को चालू रखें', 'याद और पैसे की आवाज़ कभी न रुके',
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => KeepAliveScreen()))),
       _row(context, Icons.key_outlined, 'लाइसेंस की डालें', 'रीसेलर से मिली की से ऐप चालू करें', () => _licenseDialog(context)),
       _row(context, Icons.picture_in_picture_alt_outlined, 'तैरती पट्टी', Store.i.patti ? 'चालू है' : 'बंद है',
           () => togglePatti(context, !Store.i.patti, onChanged)),

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 /// बोलो के native काम (ऐप + तैरती पट्टी दोनों में)
@@ -63,6 +64,70 @@ class Native {
       return await _c.invokeMethod<int>('remSync', {'l': l}) ?? 0;
     } catch (_) {
       return 0;
+    }
+  }
+
+  static void Function(String)? onPartial;
+  static bool _h = false;
+  static void _hook() {
+    if (_h) return;
+    _h = true;
+    _c.setMethodCallHandler((c) async {
+      if (c.method == 'partial') onPartial?.call('${c.arguments}');
+    });
+  }
+
+  /// आवाज़ सुनें (पॉपअप में भी) → लिखा हुआ, या null
+  static Future<String?> listen({void Function(String)? partial}) async {
+    _hook();
+    onPartial = partial;
+    try {
+      final m = await _c.invokeMethod<Map>('listen');
+      onPartial = null;
+      final t = '${m?['text'] ?? ''}'.trim();
+      return t.isEmpty ? null : t;
+    } catch (_) {
+      onPartial = null;
+      return null;
+    }
+  }
+
+  static Future<void> stopListen() async {
+    try {
+      await _c.invokeMethod('stopListen');
+    } catch (_) {}
+  }
+
+  /// लिंक खोलें (WhatsApp, डायल…) — पॉपअप से भी
+  static Future<bool> view(String u, {String? action}) async {
+    try {
+      return await _c.invokeMethod<bool>('view', {'u': u, if (action != null) 'a': action}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<Map> keepAlive() async {
+    try {
+      return await _c.invokeMethod<Map>('keepAlive') ?? {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<bool> openSetting(String w) async {
+    try {
+      return await _c.invokeMethod<bool>('openSetting', {'w': w}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> saveImage(Uint8List b, String name) async {
+    try {
+      return await _c.invokeMethod<bool>('saveImage', {'b': b, 'n': name}) ?? false;
+    } catch (_) {
+      return false;
     }
   }
 
