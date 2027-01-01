@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
 import 'cloud_backup.dart';
 import 'holder.dart';
+import 'bill.dart';
 import 'keep_alive.dart';
 import 'khata_data.dart';
 import 'wallet.dart';
@@ -129,6 +130,10 @@ void openMiniApp(BuildContext context, String id) {
   }
   if (id == 'udhar' || id == 'udhar:voice') {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => KhataScreen(startVoice: id == 'udhar:voice')));
+    return;
+  }
+  if (id == 'bill') {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BillHome()));
     return;
   }
   if (id == 'vcard') {

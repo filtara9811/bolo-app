@@ -18,7 +18,7 @@ const kSupaAnon =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdveXZoZ3BmeGpweGt5dHBlaWdyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI2MDU4NzMsImV4cCI6MjEwODE4MTg3M30.5IYnhNkUtzjr8IvPoKezo-qnU1cLbXLbND9Kh6wOcmg';
 
 /// जिन ऐप का पूरा काम अभी बना है
-const kReady = {'qr', 'udhar', 'vcard'};
+const kReady = {'qr', 'udhar', 'vcard', 'bill'};
 
 /// बोलो v1 के 10 ऐप (एडमिन पैनल से बदलेंगे)
 const kStarter = ['qr', 'read', 'speak', 'snip', 'bill', 'udhar', 'remind', 'med', 'emi', 'naap'];
@@ -38,7 +38,7 @@ const kApps = <AppItem>[
   AppItem('link', 'लिंक का सार', '🔗', 'AI', 19, true, 'किसी भी ख़बर का हिंदी सार'),
   AppItem('snip', 'मेरे जवाब', '📌', 'दुकानदार', 19, false, 'रेट, पता, UPI — एक टैप में'),
   AppItem('assets', 'मेरा सामान', '📦', 'दुकानदार', 29, false, 'प्रोडक्ट फ़ोटो एक टैप में भेजो'),
-  AppItem('bill', 'बिल मेकर', '🧾', 'दुकानदार', 29, false, '30 सेकंड में बिल'),
+  AppItem('bill', 'बिल बनाओ', '🧾', 'दुकानदार', 29, true, 'बोलकर बिल · उधार अपने आप खाते में'),
   AppItem('parchi', 'पर्ची → ऑर्डर', '📋', 'AI', 39, true, 'हाथ की पर्ची से ऑर्डर लिस्ट'),
   AppItem('poster', 'प्रोडक्ट पोस्टर', '🖼️', 'AI', 29, true, 'फ़ोटो से दाम वाला पोस्टर'),
   AppItem('udhar', 'उधार खाता', '📒', 'दुकानदार', 19, false, 'किसका कितना बाकी'),
