@@ -3,6 +3,10 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:record/record.dart';
+import 'bill.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' as pdf;
@@ -14,6 +18,8 @@ import 'khata_data.dart';
 import 'sheet.dart';
 import 'theme.dart';
 import 'wallet.dart';
+import 'native.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'lang.dart';
 
 const _monS = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुला', 'अग', 'सित', 'अक्टू', 'नव', 'दिस'];
@@ -85,7 +91,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
     month = DateTime(n.year, n.month);
     for (final r in c.upcoming) {
       final t = DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt());
-      sel[_key(t)] = {'h': t.hour, 'mi': t.minute, 'm': '${r['m'] ?? ''}'};
+      sel[_key(t)] = {'h': t.hour, 'mi': t.minute, 'm': '${r['m'] ?? ''}', 'a': [for (final a in (r['a'] as List? ?? [])) Map<String, dynamic>.from(a as Map)]};
     }
     Wallet.load().then((w) {
       final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
@@ -106,7 +112,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
     final k = _key(d);
     setState(() {
       if (!sel.containsKey(k)) {
-        sel[k] = {'h': 10, 'mi': 0, 'm': ''};
+        sel[k] = {'h': 10, 'mi': 0, 'm': '', 'a': <Map<String, dynamic>>[]};
         _activate(k);
       } else if (active == k) {
         sel.remove(k);
@@ -148,6 +154,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
         {
           't': DateTime.fromMillisecondsSinceEpoch(e.key).add(Duration(hours: e.value['h'] as int, minutes: e.value['mi'] as int)).millisecondsSinceEpoch,
           'm': e.value['m'],
+          if ((e.value['a'] as List?)?.isNotEmpty ?? false) 'a': e.value['a'],
         }
     ];
     await widget.k.save();
@@ -157,6 +164,272 @@ class _ReminderSheetState extends State<ReminderSheet> {
     } else {
       Navigator.pop(context, true);
     }
+  }
+
+  bool listening = false, speaking = false, recording = false;
+  final rec = AudioRecorder();
+
+  @override
+  void dispose() {
+    rec.dispose();
+    Native.ttsStop();
+    super.dispose();
+  }
+  DateTime? recStart;
+
+  List<Map<String, dynamic>> get _att => (sel[active]!['a'] as List).cast<Map<String, dynamic>>();
+
+  Widget _tool(IconData i, String tip, VoidCallback f, {bool hot = false, bool on = false}) => Tooltip(
+        message: tip,
+        child: InkWell(
+          onTap: f,
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            width: 36,
+            height: 36,
+            margin: const EdgeInsets.only(left: 6),
+            decoration: BoxDecoration(
+              color: on ? const Color(0xFFD9433A) : (hot ? B.gold : B.panel2),
+              shape: BoxShape.circle,
+              boxShadow: hot ? [BoxShadow(color: B.gold.withValues(alpha: 0.35), blurRadius: 8)] : null,
+            ),
+            child: Icon(i, size: 18, color: on ? Colors.white : (hot ? B.onGold : B.gold2)),
+          ),
+        ),
+      );
+
+  Future<void> _paste() async {
+    final d = await Clipboard.getData('text/plain');
+    final t = d?.text ?? '';
+    if (t.isEmpty) return;
+    final sel0 = msgC.selection;
+    final base = msgC.text;
+    final at = sel0.isValid ? sel0.start : base.length;
+    final end = sel0.isValid ? sel0.end : base.length;
+    msgC.text = base.replaceRange(at, end, t);
+    msgC.selection = TextSelection.collapsed(offset: at + t.length);
+    setState(() {});
+  }
+
+  Future<void> _dictate() async {
+    if (listening) {
+      Native.stopListen();
+      return;
+    }
+    setState(() => listening = true);
+    final t = await Native.listen();
+    if (!mounted) return;
+    setState(() => listening = false);
+    if (t == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('आवाज़ नहीं आई — फिर से दबाएँ', 'No voice — try again'))));
+      return;
+    }
+    final cur = msgC.text.trimRight();
+    msgC.text = cur.isEmpty ? t : '$cur $t';
+    msgC.selection = TextSelection.collapsed(offset: msgC.text.length);
+    setState(() {});
+  }
+
+  Future<void> _listenMsg() async {
+    if (speaking) {
+      await Native.ttsStop();
+      setState(() => speaking = false);
+      return;
+    }
+    setState(() => speaking = true);
+    await Native.tts(msgC.text.replaceAll('*', ''));
+    Future.delayed(Duration(milliseconds: 600 + msgC.text.length * 70), () {
+      if (mounted) setState(() => speaking = false);
+    });
+  }
+
+  Future<String> _keep(String src, String ext) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final f = File('${dir.path}/rem_${DateTime.now().microsecondsSinceEpoch}.$ext');
+    await File(src).copy(f.path);
+    return f.path;
+  }
+
+  void _addAtt(Map<String, dynamic> a) {
+    if ((a['k'] == 'qr' || a['k'] == 'pdf') && _att.any((x) => x['k'] == a['k'])) return;
+    setState(() => _att.add(a));
+  }
+
+  Future<void> _addPhoto(bool video) async {
+    final src = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: B.panel,
+      builder: (s) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: Icon(Icons.photo_camera_outlined, color: B.gold2), title: Text(L('कैमरे से', 'Camera'), style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(s, ImageSource.camera)),
+          ListTile(leading: Icon(Icons.photo_library_outlined, color: B.gold2), title: Text(L('गैलरी से', 'Gallery'), style: TextStyle(color: B.txt)), onTap: () => Navigator.pop(s, ImageSource.gallery)),
+        ]),
+      ),
+    );
+    if (src == null) return;
+    final x = video ? await ImagePicker().pickVideo(source: src, maxDuration: const Duration(minutes: 2)) : await ImagePicker().pickImage(source: src, imageQuality: 85, maxWidth: 1800);
+    if (x == null) return;
+    final ext = x.path.split('.').last.toLowerCase();
+    _addAtt({'k': video ? 'vid' : 'img', 'p': await _keep(x.path, ext.length <= 4 ? ext : (video ? 'mp4' : 'jpg'))});
+  }
+
+  Future<void> _record() async {
+    if (!await rec.hasPermission()) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('माइक की अनुमति दें', 'Allow microphone'))));
+      return;
+    }
+    final dir = await getApplicationDocumentsDirectory();
+    final path = '${dir.path}/rem_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    await rec.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000), path: path);
+    recStart = DateTime.now();
+    setState(() => recording = true);
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (d) => StatefulBuilder(builder: (d, set) {
+        Future.delayed(const Duration(seconds: 1), () {
+          if (d.mounted) set(() {});
+        });
+        final sec = DateTime.now().difference(recStart!).inSeconds;
+        return AlertDialog(
+          backgroundColor: B.panel,
+          title: Text(L('🎤 बोलिए…', '🎤 Speak…'), style: TextStyle(color: B.gold2)),
+          content: Text('${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}', textAlign: TextAlign.center, style: TextStyle(color: B.txt, fontSize: 34, fontWeight: FontWeight.w800)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(L('रद्द करें', 'Cancel'), style: TextStyle(color: B.dim))),
+            FilledButton(onPressed: () => Navigator.pop(d, true), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD9433A)), child: Text(L('■ रोकें और जोड़ें', '■ Stop & add'))),
+          ],
+        );
+      }),
+    ).then((ok) async {
+      final p = await rec.stop();
+      setState(() => recording = false);
+      final sec = DateTime.now().difference(recStart!).inSeconds;
+      if (ok == true && p != null) _addAtt({'k': 'aud', 'p': p, 'n': '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}'});
+    });
+  }
+
+  Future<void> _ttsAudio() async {
+    final t = msgC.text.replaceAll('*', '').trim();
+    if (t.isEmpty) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('आवाज़ बन रही है…', 'Making audio…')), duration: const Duration(seconds: 1)));
+    final dir = await getApplicationDocumentsDirectory();
+    final p = await Native.ttsFile(t, '${dir.path}/rem_tts_${DateTime.now().millisecondsSinceEpoch}.wav');
+    if (!mounted) return;
+    if (p == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('आवाज़ नहीं बनी — फ़ोन में हिंदी आवाज़ (Google TTS) चालू करें', 'Could not make audio'))));
+      return;
+    }
+    _addAtt({'k': 'aud', 'p': p, 'n': L('लिखे की आवाज़', 'Text voice')});
+  }
+
+  Future<void> _addBill() async {
+    final bb = await BillBook.load();
+    final mine = bb.bills.where((x) => x.custId == c.id).toList()..sort((a, b) => b.t.compareTo(a.t));
+    if (!mounted) return;
+    if (mine.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(L('इस ग्राहक का कोई बिल नहीं ("बिल बनाओ" में बनाएँ)', 'No bills for this customer'))));
+      return;
+    }
+    final pick = await showModalBottomSheet<Bill>(
+      context: context,
+      backgroundColor: B.panel,
+      builder: (s) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          for (final x in mine.take(20))
+            ListTile(
+              leading: Icon(Icons.receipt_long_outlined, color: B.gold2),
+              title: Text('बिल #${x.no} · ${rs(x.total)}', style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
+              subtitle: Text('${x.time.day}/${x.time.month} · ${x.lines.map((l) => l.name).take(3).join(', ')}', style: TextStyle(color: B.dim, fontSize: 12)),
+              onTap: () => Navigator.pop(s, x),
+            ),
+        ]),
+      ),
+    );
+    if (pick == null || !mounted) return;
+    final path = await openSheet<String>(context, BillView(b: bb, bill: pick, pick: true), h: 0.96);
+    if (path != null) _addAtt({'k': 'file', 'p': await _keep(path, 'pdf'), 'n': 'बिल #${pick.no}'});
+  }
+
+  Widget _attachments() {
+    final a = _att;
+    Widget tile(Map<String, dynamic> x) {
+      final k = x['k'];
+      final p = '${x['p'] ?? ''}';
+      Widget inner;
+      if (k == 'img' && File(p).existsSync()) {
+        inner = Image.file(File(p), fit: BoxFit.cover, width: 62, height: 62, cacheWidth: 180);
+      } else {
+        final (ic, t, bg, fg) = switch (k) {
+          'qr' => (Icons.qr_code_2_rounded, 'UPI QR', Colors.white, const Color(0xFF1D1609)),
+          'pdf' => (Icons.picture_as_pdf_outlined, L('हिसाब', 'Ledger'), const Color(0xFFFDECEA), const Color(0xFFB3321F)),
+          'file' => (Icons.receipt_long_outlined, '${x['n'] ?? 'बिल'}', const Color(0xFFFFF4DC), const Color(0xFF8A5A12)),
+          'vid' => (Icons.videocam_outlined, L('वीडियो', 'Video'), const Color(0xFF2A2214), Colors.white),
+          _ => (Icons.graphic_eq_rounded, '${x['n'] ?? ''}', const Color(0xFFE8F1FB), const Color(0xFF2E5FA8)),
+        };
+        inner = Container(
+          color: bg,
+          alignment: Alignment.center,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(ic, color: fg, size: 22),
+            Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 9.5, fontWeight: FontWeight.w800)),
+          ]),
+        );
+      }
+      return Container(
+        width: 62,
+        height: 62,
+        margin: const EdgeInsets.only(right: 7),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: B.line)),
+        child: Stack(fit: StackFit.expand, children: [
+          inner,
+          Positioned(
+            right: 2,
+            top: 2,
+            child: GestureDetector(
+              onTap: () => setState(() => a.remove(x)),
+              child: Container(width: 18, height: 18, decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle), child: const Icon(Icons.close_rounded, size: 12, color: Colors.white)),
+            ),
+          ),
+        ]),
+      );
+    }
+
+    Widget add(IconData i, String t, VoidCallback f, {bool red = false}) => Expanded(
+          child: GestureDetector(
+            onTap: f,
+            child: Column(children: [
+              Container(
+                height: 40,
+                margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                decoration: BoxDecoration(color: red ? const Color(0xFFD9433A).withValues(alpha: 0.12) : B.panel2, borderRadius: BorderRadius.circular(12), border: Border.all(color: B.line)),
+                child: Icon(i, size: 19, color: red ? const Color(0xFFD9433A) : B.gold2),
+              ),
+              const SizedBox(height: 3),
+              Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: B.dim, fontSize: 9.5, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(L('साथ में भेजें', 'Send along'), style: TextStyle(color: B.dim, fontSize: 12, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 6),
+      if (a.isNotEmpty) SizedBox(height: 62, child: ListView(scrollDirection: Axis.horizontal, children: [for (final x in a) tile(x)])),
+      if (a.isNotEmpty) const SizedBox(height: 8),
+      Row(children: [
+        add(Icons.qr_code_2_rounded, 'UPI QR', () => _addAtt({'k': 'qr'})),
+        add(Icons.picture_as_pdf_outlined, L('हिसाब PDF', 'Ledger'), () => _addAtt({'k': 'pdf'})),
+        add(Icons.receipt_long_outlined, L('बिल', 'Bill'), _addBill),
+        add(Icons.image_outlined, L('फ़ोटो', 'Photo'), () => _addPhoto(false)),
+        add(Icons.videocam_outlined, L('वीडियो', 'Video'), () => _addPhoto(true)),
+        add(Icons.mic_rounded, L('आवाज़', 'Voice'), _record, red: true),
+        add(Icons.record_voice_over_outlined, L('लिखा→आवाज़', 'Text→voice'), _ttsAudio),
+      ]),
+      if (a.any((x) => x['k'] == 'qr' || x['k'] == 'pdf'))
+        Padding(padding: const EdgeInsets.only(top: 5), child: Text(L('QR और हिसाब भेजते समय ताज़ा बनेंगे', 'QR & ledger are made fresh when sending'), style: TextStyle(color: B.dim, fontSize: 10.5))),
+    ]);
   }
 
   @override
@@ -171,6 +444,16 @@ class _ReminderSheetState extends State<ReminderSheet> {
       backgroundColor: B.ink,
       body: Column(children: [
         _head(context, L('🔔 याद दिलाएँ', '🔔 Remind'), sub: '${c.name} · ${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'}', onClose: widget.onDone),
+        if (c.bal <= 0 && !c.supplier)
+          Container(
+            margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: const Color(0xFFE09A1B).withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE09A1B))),
+            child: Text(
+              c.bal < 0 ? L('ध्यान दें: इस ग्राहक के ${rs(-c.bal)} आपकी तरफ़ जमा हैं — पैसे माँगने वाला संदेश नहीं जाएगा', 'Note: you owe this customer ${rs(-c.bal)}') : L('इस ग्राहक पर अभी कुछ बाकी नहीं', 'Nothing due from this customer'),
+              style: TextStyle(color: B.txt, fontSize: 12),
+            ),
+          ),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 12), children: [
             Container(
@@ -247,14 +530,27 @@ class _ReminderSheetState extends State<ReminderSheet> {
                     ),
                   ]),
                   const SizedBox(height: 8),
-                  TextField(
-                    controller: msgC,
-                    maxLines: 5,
-                    minLines: 3,
-                    style: TextStyle(color: B.txt, fontSize: 13.5),
-                    decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 4),
+                  Stack(children: [
+                    TextField(
+                      controller: msgC,
+                      maxLines: 6,
+                      minLines: 4,
+                      style: TextStyle(color: B.txt, fontSize: 13.5),
+                      decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.fromLTRB(12, 12, 12, 44)),
+                    ),
+                    Positioned(
+                      right: 6,
+                      bottom: 6,
+                      child: Row(children: [
+                        _tool(Icons.content_paste_rounded, L('चिपकाएँ', 'Paste'), _paste),
+                        _tool(speaking ? Icons.stop_rounded : Icons.volume_up_rounded, L('सुनें', 'Listen'), _listenMsg),
+                        _tool(listening ? Icons.graphic_eq_rounded : Icons.mic_rounded, L('बोलकर लिखें', 'Dictate'), _dictate, hot: true, on: listening),
+                      ]),
+                    ),
+                  ]),
+                  const SizedBox(height: 10),
+                  _attachments(),
+                  const SizedBox(height: 6),
                   Text(L('इसी समय फ़ोन पर सूचना आएगी — "WhatsApp पर भेजें" दबाते ही ये संदेश तैयार मिलेगा', 'You get a phone notification at this time — tap "Send on WhatsApp" and this message is ready'), style: TextStyle(color: B.dim, fontSize: 11.5)),
                 ]),
               ),
@@ -559,10 +855,9 @@ class _CustomerProfileState extends State<CustomerProfile> {
 }
 
 // ═════════════ हिसाब पर्ची (PDF) ═════════════
-Future<void> shareStatement(BuildContext context, KCustomer c) async {
-  final msgr = ScaffoldMessenger.of(context);
-  msgr.showSnackBar(SnackBar(content: Text(L('PDF बन रहा है…', 'Making PDF…')), duration: Duration(seconds: 1)));
-  try {
+/// हिसाब पर्ची PDF बनाएँ (शेयर नहीं)
+Future<File> statementPdf(KCustomer c) async {
+  {
     final w = await Wallet.load();
     final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'मेरी दुकान';
     final es = [...c.live]..sort((a, b) => a.bd != b.bd ? a.bd.compareTo(b.bd) : a.t.compareTo(b.t));
@@ -627,114 +922,119 @@ Future<void> shareStatement(BuildContext context, KCustomer c) async {
     final safe = c.name.replaceAll(RegExp(r'[^\w\u0900-\u097F]+'), '_');
     final f = File('${dir.path}/हिसाब_$safe.pdf');
     await f.writeAsBytes(await doc.save());
+    return f;
+  }
+}
+
+Future<void> shareStatement(BuildContext context, KCustomer c) async {
+  final msgr = ScaffoldMessenger.of(context);
+  msgr.showSnackBar(SnackBar(content: Text(L('PDF बन रहा है…', 'Making PDF…')), duration: const Duration(seconds: 1)));
+  try {
+    final f = await statementPdf(c);
     await Share.shareXFiles([XFile(f.path, mimeType: 'application/pdf')], text: '${c.name} जी — आपका हिसाब 🙏');
   } catch (e) {
     msgr.showSnackBar(SnackBar(content: Text('PDF नहीं बना: $e')));
   }
 }
 
-// ═════════════ पुराने बाकी — सबको एक साथ याद ═════════════
-class BulkRemind extends StatefulWidget {
-  final Khata k;
-  const BulkRemind({super.key, required this.k});
-  @override
-  State<BulkRemind> createState() => _BulkRemindState();
+/// UPI QR की तस्वीर (सफ़ेद पर, नीचे रकम और UPI ID)
+Future<File?> qrPng(KCustomer c) async {
+  final w = await Wallet.load();
+  final u = w.cur;
+  if (u == null) return null;
+  final amt = c.bal > 0 && !c.supplier ? c.bal.round() : 0;
+  const W = 900.0, H = 1100.0;
+  final rec = ui.PictureRecorder();
+  final cv = Canvas(rec);
+  cv.drawRect(const Rect.fromLTWH(0, 0, W, H), Paint()..color = Colors.white);
+  final qp = QrPainter(data: w.upiLink(u, amt), version: QrVersions.auto, gapless: true, errorCorrectionLevel: QrErrorCorrectLevel.M, eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Color(0xFF111111)), dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: Color(0xFF111111)));
+  cv.save();
+  cv.translate(110, 90);
+  qp.paint(cv, const Size(680, 680));
+  cv.restore();
+  void t(String s, double y, double sz, {FontWeight fw = FontWeight.w600, Color col = const Color(0xFF1D1609)}) {
+    final tp = TextPainter(text: TextSpan(text: s, style: TextStyle(fontSize: sz, color: col, fontWeight: fw)), textDirection: TextDirection.ltr, textAlign: TextAlign.center, maxLines: 1, ellipsis: '…')..layout(maxWidth: W - 80);
+    tp.paint(cv, Offset((W - tp.width) / 2, y));
+  }
+
+  t(u.name.isNotEmpty ? u.name : 'UPI', 800, 46, fw: FontWeight.w800);
+  if (amt > 0) t(rs(amt.toDouble()), 870, 60, fw: FontWeight.w800, col: const Color(0xFFC8432F));
+  t(u.upi, amt > 0 ? 960 : 880, 32, col: const Color(0xFF6E5F43));
+  final img = await rec.endRecording().toImage(W.toInt(), H.toInt());
+  final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+  final f = File('${(await getTemporaryDirectory()).path}/UPI_QR_${c.id}.png');
+  await f.writeAsBytes(bd!.buffer.asUint8List());
+  return f;
 }
 
-class _BulkRemindState extends State<BulkRemind> {
-  int days = 30;
-  int after = 1; // कितने दिन बाद याद
-  int hour = 10;
-  final off = <String>{}; // जिन्हें हटाया
-
-  List<KCustomer> get match {
-    final cut = DateTime.now().subtract(Duration(days: days)).millisecondsSinceEpoch;
-    return widget.k.list.where((c) => !c.supplier && c.bal > 0 && c.last < cut).toList()..sort((a, b) => b.bal.compareTo(a.bal));
-  }
-
-  Widget _chips<T>(List<(T, String)> o, T cur, void Function(T) on) => Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final x in o)
-          ChoiceChip(
-            label: Text(x.$2),
-            selected: cur == x.$1,
-            showCheckmark: false,
-            selectedColor: B.gold,
-            backgroundColor: B.panel2,
-            labelStyle: TextStyle(color: cur == x.$1 ? B.onGold : B.txt, fontWeight: FontWeight.w600),
-            onSelected: (_) => setState(() => on(x.$1)),
-          ),
-      ]);
-
-  Future<void> _save() async {
-    final n = DateTime.now();
-    final at = DateTime(n.year, n.month, n.day + after, hour).millisecondsSinceEpoch;
-    var cnt = 0;
-    for (final c in match) {
-      if (off.contains(c.id)) continue;
-      c.rems.removeWhere((r) => (r['t'] as num).toInt() == at);
-      c.rems.add({'t': at, 'm': ''});
-      cnt++;
+/// याद भेजें: संदेश + फ़ाइलें → सीधे ग्राहक की WhatsApp चैट (भेजें आप दबाएँ)
+Future<bool> sendReminder(BuildContext? context, Khata k, KCustomer c, Map<String, dynamic>? r) async {
+  final w = await Wallet.load();
+  final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
+  final msg = '${r?['m'] ?? ''}'.isEmpty ? Khata.defaultMsg(c, shop, w.cur?.upi ?? '') : '${r!['m']}';
+  final att = [for (final a in ((r?['a'] as List?) ?? [])) Map<String, dynamic>.from(a as Map)];
+  var ok = false;
+  if (att.isEmpty) {
+    ok = await Native.view(Khata.waLink(c, msg));
+  } else {
+    final tmp = Directory('${(await getTemporaryDirectory()).path}/remshare');
+    if (await tmp.exists()) await tmp.delete(recursive: true);
+    await tmp.create(recursive: true);
+    final paths = <String>[];
+    for (final a in att) {
+      try {
+        File? f;
+        if (a['k'] == 'qr') f = await qrPng(c);
+        if (a['k'] == 'pdf') f = await statementPdf(c);
+        if (a['p'] != null && File('${a['p']}').existsSync()) f = File('${a['p']}');
+        if (f == null) continue;
+        final dst = '${tmp.path}/${paths.length + 1}_${f.uri.pathSegments.last}';
+        await f.copy(dst);
+        paths.add(dst);
+      } catch (_) {}
     }
-    await widget.k.save();
-    if (!mounted) return;
-    Navigator.pop(context, cnt);
+    final apps = await Native.waApps();
+    if (apps.isEmpty) {
+      ok = await Native.view(Khata.waLink(c, msg));
+    } else {
+      final p = await SharedPreferences.getInstance();
+      var pkg = p.getString('waPkg') ?? '';
+      if (!apps.contains(pkg)) pkg = '';
+      if (pkg.isEmpty && apps.length > 1 && context != null && context.mounted) {
+        pkg = await showDialog<String>(
+              context: context,
+              builder: (d) => SimpleDialog(
+                backgroundColor: B.panel,
+                title: Text('किससे भेजें?', style: TextStyle(color: B.gold2)),
+                children: [
+                  SimpleDialogOption(onPressed: () => Navigator.pop(d, 'com.whatsapp'), child: Text('WhatsApp', style: TextStyle(color: B.txt, fontSize: 16))),
+                  SimpleDialogOption(onPressed: () => Navigator.pop(d, 'com.whatsapp.w4b'), child: Text('WhatsApp Business', style: TextStyle(color: B.txt, fontSize: 16))),
+                ],
+              ),
+            ) ??
+            '';
+        if (pkg.isNotEmpty) await p.setString('waPkg', pkg);
+      }
+      if (pkg.isEmpty) pkg = apps.first;
+      final ph = c.phone.replaceAll(RegExp(r'\D'), '');
+      ok = await Native.shareWa(ph.length == 10 ? '91$ph' : ph, msg, paths, pkg: pkg);
+    }
   }
+  if (ok) {
+    c.remind = DateTime.now().millisecondsSinceEpoch;
+    await k.save();
+  }
+  return ok;
+}
 
-  @override
-  Widget build(BuildContext context) {
-    final m = match;
-    final on = m.where((c) => !off.contains(c.id)).toList();
-    final sum = on.fold<double>(0, (a, c) => a + c.bal);
-    return Scaffold(
-      backgroundColor: B.ink,
-      body: Column(children: [
-        _head(context, L('🔔 सबको एक साथ याद', '🔔 Remind everyone'), sub: L('जिनका बाकी पुराना हो गया', 'Whose dues are old')),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 12), children: [
-            Text(L('कितने दिन से कोई लेन-देन नहीं?', 'No entry for how many days?'), style: TextStyle(color: B.dim, fontSize: 12.5)),
-            const SizedBox(height: 6),
-            _chips<int>([(7, L('7 दिन', '7 days')), (15, L('15 दिन', '15 days')), (30, L('30 दिन', '30 days')), (60, L('60 दिन', '60 days'))], days, (v) => days = v),
-            const SizedBox(height: 12),
-            Text(L('कब याद दिलाएँ?', 'When to remind?'), style: TextStyle(color: B.dim, fontSize: 12.5)),
-            const SizedBox(height: 6),
-            _chips<int>([(0, L('आज', 'Today')), (1, L('कल', 'Yesterday')), (3, L('3 दिन बाद', 'After 3 days')), (7, L('7 दिन बाद', 'After 7 days'))], after, (v) => after = v),
-            const SizedBox(height: 6),
-            _chips<int>([(10, L('सुबह 10', '10 AM')), (13, L('दोपहर 1', '1 PM')), (18, L('शाम 6', '6 PM')), (20, L('रात 8', '8 PM'))], hour, (v) => hour = v),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: B.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: B.goldDeep)),
-              child: Text(m.isEmpty ? L('ऐसा कोई ग्राहक नहीं ✓', 'No such customer ✓') : '${on.length} ग्राहक · कुल ${rs(sum)} बाकी', style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800)),
-            ),
-            for (final c in m)
-              CheckboxListTile(
-                value: !off.contains(c.id),
-                onChanged: (v) => setState(() => v == true ? off.remove(c.id) : off.add(c.id)),
-                activeColor: B.gold,
-                checkColor: B.onGold,
-                contentPadding: EdgeInsets.zero,
-                title: Text(c.name, style: TextStyle(color: B.txt, fontWeight: FontWeight.w600)),
-                subtitle: Text('आख़िरी लेन-देन ${_dsy(DateTime.fromMillisecondsSinceEpoch(c.last))}', style: TextStyle(color: B.dim, fontSize: 11.5)),
-                secondary: Text(rs(c.bal), style: TextStyle(color: _red, fontWeight: FontWeight.w800)),
-              ),
-          ]),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: FilledButton(
-                onPressed: on.isEmpty ? null : _save,
-                style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                child: Text('✓ ${on.length} को याद लगाएँ', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
-              ),
-            ),
-          ),
-        ),
-      ]),
-    );
-  }
+/// सूचना से आया "cid|समय" → वो याद भेजें
+Future<void> sendFromLaunch(BuildContext? context, String key) async {
+  final parts = key.split('|');
+  if (parts.length < 2) return;
+  final k = await Khata.load();
+  final c = k.list.where((x) => x.id == parts[0]).firstOrNull;
+  if (c == null) return;
+  final t = int.tryParse(parts[1]) ?? 0;
+  final r = c.rems.where((x) => (x['t'] as num).toInt() == t).firstOrNull;
+  await sendReminder(context, k, c, r);
 }

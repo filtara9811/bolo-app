@@ -11,6 +11,7 @@ import 'patti_ctl.dart';
 import 'theme.dart';
 import 'khata_data.dart';
 import 'cloud_backup.dart';
+import 'khata_more.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,10 +21,19 @@ Future<void> main() async {
   final offer = await shouldOfferRestore();
   runApp(BoloApp(offer: offer));
   if (!offer) Cloud.autoIfDue();
+  // सूचना से "WhatsApp पर भेजें" (फ़ाइलों वाली याद)
+  Native.onLaunch = (k) => sendFromLaunch(navKey.currentContext, k);
+  Native.hook();
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    final k = await Native.takeLaunch();
+    if (k != null && k.isNotEmpty) sendFromLaunch(navKey.currentContext, k);
+  });
   _refreshLock();
   WidgetsBinding.instance.addPostFrameCallback((_) => saveScreen());
   Khata.load().then((k) => k.syncReminders()); // फ़ोन रीस्टार्ट के बाद भी याद फिर से तय
 }
+
+final navKey = GlobalKey<NavigatorState>();
 
 class BoloApp extends StatelessWidget {
   final bool offer;
@@ -41,6 +51,7 @@ class BoloApp extends StatelessWidget {
         ));
         return MaterialApp(
           key: ValueKey('$m${B.dark}'),
+          navigatorKey: navKey,
           title: 'बोलो',
           debugShowCheckedModeBanner: false,
           theme: boloTheme(),

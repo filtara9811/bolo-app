@@ -37,7 +37,13 @@ class ReminderReceiver : BroadcastReceiver() {
             b.setContentIntent(PendingIntent.getActivity(ctx, id, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
         if (Build.VERSION.SDK_INT >= 23) {
-            if (wa.isNotEmpty()) {
+            if (wa.startsWith("bolo:")) {
+                // फ़ाइलों वाली याद: बोलो खुलेगा, ताज़ा PDF/QR बनाकर सीधे उसी ग्राहक की चैट
+                ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let { li ->
+                    li.putExtra("remSend", wa.substring(5)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    b.addAction(Notification.Action.Builder(null, "WhatsApp पर भेजें", PendingIntent.getActivity(ctx, id + 1, li, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
+                }
+            } else if (wa.isNotEmpty()) {
                 val w = Intent(Intent.ACTION_VIEW, Uri.parse(wa)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 b.addAction(Notification.Action.Builder(null, "WhatsApp पर भेजें", PendingIntent.getActivity(ctx, id + 1, w, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
             }

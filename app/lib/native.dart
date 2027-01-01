@@ -68,12 +68,14 @@ class Native {
   }
 
   static void Function(String)? onPartial;
+  static void Function(String)? onLaunch; // सूचना से "WhatsApp पर भेजें"
   static bool _h = false;
   static void _hook() {
     if (_h) return;
     _h = true;
     _c.setMethodCallHandler((c) async {
       if (c.method == 'partial') onPartial?.call('${c.arguments}');
+      if (c.method == 'launch') onLaunch?.call('${c.arguments}');
     });
   }
 
@@ -128,6 +130,55 @@ class Native {
       return await _c.invokeMethod<bool>('saveImage', {'b': b, 'n': name}) ?? false;
     } catch (_) {
       return false;
+    }
+  }
+
+  static void hook() => _hook();
+
+  static Future<String?> takeLaunch() async {
+    _hook();
+    try {
+      return await _c.invokeMethod<String>('takeLaunch');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<List<String>> waApps() async {
+    try {
+      return [for (final x in (await _c.invokeMethod<List>('waApps') ?? [])) '$x'];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// सीधे ग्राहक की WhatsApp चैट — फ़ाइलें + संदेश लगे हुए (भेजें आप दबाएँ)
+  static Future<bool> shareWa(String phone, String text, List<String> paths, {String pkg = 'com.whatsapp'}) async {
+    try {
+      return await _c.invokeMethod<bool>('shareWa', {'phone': phone, 'text': text, 'paths': paths, 'pkg': pkg}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> tts(String t) async {
+    try {
+      await _c.invokeMethod('tts', {'t': t});
+    } catch (_) {}
+  }
+
+  static Future<void> ttsStop() async {
+    try {
+      await _c.invokeMethod('ttsStop');
+    } catch (_) {}
+  }
+
+  /// लिखे से आवाज़ की फ़ाइल (wav) → रास्ता, या null
+  static Future<String?> ttsFile(String t, String path) async {
+    try {
+      return await _c.invokeMethod<String>('ttsFile', {'t': t, 'p': path});
+    } catch (_) {
+      return null;
     }
   }
 

@@ -866,7 +866,8 @@ class _ShopSheetState extends State<_ShopSheet> {
 class BillView extends StatefulWidget {
   final BillBook b;
   final Bill bill;
-  const BillView({super.key, required this.b, required this.bill});
+  final bool pick; // याद में जोड़ने के लिए
+  const BillView({super.key, required this.b, required this.bill, this.pick = false});
   @override
   State<BillView> createState() => _BillViewState();
 }
@@ -1010,7 +1011,19 @@ class _BillViewState extends State<BillView> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-          child: Row(children: [
+          child: widget.pick
+              ? SizedBox(
+                  height: 52,
+                  child: FilledButton(
+                    onPressed: () async {
+                      final f = await _pdf();
+                      if (f != null && context.mounted) Navigator.pop(context, f.path);
+                    },
+                    style: FilledButton.styleFrom(backgroundColor: B.gold, foregroundColor: B.onGold, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                    child: const Text('✓ ये बिल याद में जोड़ें', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                  ),
+                )
+              : Row(children: [
             Expanded(
               flex: 3,
               child: SizedBox(

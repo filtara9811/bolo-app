@@ -1008,13 +1008,8 @@ class _PopKhataState extends State<_PopKhata> {
         ),
         GestureDetector(
           onTap: () async {
-            final m = '${r['m'] ?? ''}'.isEmpty ? Khata.defaultMsg(x, _shop, w.cur?.upi ?? '') : '${r['m']}';
-            final ok = await Native.view(Khata.waLink(x, m));
-            if (ok) {
-              x.remind = DateTime.now().millisecondsSinceEpoch;
-              await k.save();
-              widget.onClose();
-            }
+            final ok = await sendReminder(null, k, x, Map<String, dynamic>.from(r));
+            if (ok) widget.onClose();
           },
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 11, vertical: 7),

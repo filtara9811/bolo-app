@@ -226,7 +226,11 @@ class Khata {
   /// याद का संदेश (अपने आप)
   static String defaultMsg(KCustomer c, String shop, String upi) => c.supplier
       ? 'नमस्ते ${c.name} जी 🙏\n$shop का आपके यहाँ ${rs(c.bal.abs())} का हिसाब है।\nधन्यवाद — $shop'
-      : 'नमस्ते ${c.name} जी 🙏\n$shop में आपका *${rs(c.bal)}* बाकी है।${upi.isNotEmpty ? '\nUPI ID: $upi' : ''}\nधन्यवाद — $shop';
+      : c.bal > 0
+          ? 'नमस्ते ${c.name} जी 🙏\n$shop में आपका *${rs(c.bal)}* बाकी है।${upi.isNotEmpty ? '\nUPI ID: $upi' : ''}\nधन्यवाद — $shop'
+          : c.bal < 0
+              ? 'नमस्ते ${c.name} जी 🙏\n$shop के हिसाब में आपके *${rs(-c.bal)}* हमारी तरफ़ जमा हैं।\nधन्यवाद — $shop'
+              : 'नमस्ते ${c.name} जी 🙏\n$shop में आपका हिसाब बराबर है। धन्यवाद 🙏';
 
   static String waLink(KCustomer c, String msg) {
     final p = c.phone.replaceAll(RegExp(r'\D'), '');
@@ -249,8 +253,8 @@ class Khata {
             'id': (c.id.hashCode ^ t).abs() % 2000000000,
             't': t,
             'title': '🔔 आज ${c.name} को याद दिलाना है',
-            'text': '${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'} · संदेश तैयार है',
-            'wa': waLink(c, msg),
+            'text': '${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'} · संदेश${((r['a'] as List?)?.isNotEmpty ?? false) ? ' + ${(r['a'] as List).length} फ़ाइलें' : ''} तैयार',
+            'wa': ((r['a'] as List?)?.isNotEmpty ?? false) ? 'bolo:${c.id}|$t' : waLink(c, msg),
           });
         }
       }

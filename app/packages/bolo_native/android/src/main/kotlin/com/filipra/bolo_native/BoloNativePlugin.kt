@@ -33,15 +33,39 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 
 /** बोलो के छोटे native काम — हर इंजन (ऐप + तैरती पट्टी) में चलता है */
-class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware, PluginRegistry.ActivityResultListener {
+class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware, PluginRegistry.ActivityResultListener, PluginRegistry.NewIntentListener {
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsReady = false
+    private val ttsWait = mutableListOf<() -> Unit>()
+
+    private fun withTts(f: () -> Unit) {
+        if (ttsReady && tts != null) { f(); return }
+        ttsWait.add(f)
+        if (tts != null) return
+        tts = android.speech.tts.TextToSpeech(ctx) { st ->
+            if (st == android.speech.tts.TextToSpeech.SUCCESS) {
+                try { tts?.language = java.util.Locale("hi", "IN") } catch (e: Exception) {}
+                tts?.setSpeechRate(0.95f)
+                ttsReady = true
+            }
+            val l = ttsWait.toList(); ttsWait.clear(); l.forEach { main.post(it) }
+        }
+    }
+
+    override fun onNewIntent(i: Intent): Boolean {
+        val k = i.getStringExtra("remSend") ?: return false
+        i.removeExtra("remSend")
+        try { ch.invokeMethod("launch", k) } catch (e: Exception) {}
+        return true
+    }
     private var act: Activity? = null
     private var actB: ActivityPluginBinding? = null
     private var pickRes: MethodChannel.Result? = null
 
-    override fun onAttachedToActivity(b: ActivityPluginBinding) { act = b.activity; actB = b; b.addActivityResultListener(this) }
-    override fun onDetachedFromActivityForConfigChanges() { actB?.removeActivityResultListener(this); act = null }
+    override fun onAttachedToActivity(b: ActivityPluginBinding) { act = b.activity; actB = b; b.addActivityResultListener(this); b.addOnNewIntentListener(this) }
+    override fun onDetachedFromActivityForConfigChanges() { actB?.removeActivityResultListener(this); actB?.removeOnNewIntentListener(this); act = null }
     override fun onReattachedToActivityForConfigChanges(b: ActivityPluginBinding) = onAttachedToActivity(b)
-    override fun onDetachedFromActivity() { actB?.removeActivityResultListener(this); act = null; actB = null }
+    override fun onDetachedFromActivity() { actB?.removeActivityResultListener(this); actB?.removeOnNewIntentListener(this); act = null; actB = null }
 
     override fun onActivityResult(req: Int, code: Int, data: Intent?): Boolean {
         if (req != 7301) return false
@@ -297,6 +321,71 @@ class BoloNativePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activit
                         java.io.File(dir, name).writeBytes(bytes)
                         true
                     }
+                }
+            }
+            // सूचना से खुला? (फ़ाइलों वाली याद)
+            "takeLaunch" -> {
+                val i = act?.intent
+                val k = i?.getStringExtra("remSend")
+                i?.removeExtra("remSend")
+                result.success(k)
+            }
+            "waApps" -> {
+                val l = listOf("com.whatsapp", "com.whatsapp.w4b").filter {
+                    try { ctx.packageManager.getPackageInfo(it, 0); true } catch (e: Exception) { false }
+                }
+                result.success(l)
+            }
+            // सीधे उसी ग्राहक की WhatsApp चैट, फ़ाइलें + संदेश लगाकर
+            "shareWa" -> {
+                val phone = call.argument<String>("phone") ?: ""
+                val text = call.argument<String>("text") ?: ""
+                val paths = call.argument<List<String>>("paths") ?: emptyList()
+                val pkg = call.argument<String>("pkg") ?: "com.whatsapp"
+                try {
+                    val auth = ctx.packageName + ".bolofiles"
+                    val uris = ArrayList<Uri>()
+                    for (p in paths) uris.add(androidx.core.content.FileProvider.getUriForFile(ctx, auth, java.io.File(p)))
+                    val i = if (uris.size <= 1) Intent(Intent.ACTION_SEND) else Intent(Intent.ACTION_SEND_MULTIPLE)
+                    val allImg = paths.isNotEmpty() && paths.all { it.lowercase().matches(Regex(".*\\.(png|jpe?g|webp)$")) }
+                    i.type = if (paths.isEmpty()) "text/plain" else if (allImg) "image/*" else "*/*"
+                    i.putExtra(Intent.EXTRA_TEXT, text)
+                    if (uris.size == 1) i.putExtra(Intent.EXTRA_STREAM, uris[0])
+                    if (uris.size > 1) i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    if (uris.isNotEmpty()) {
+                        val clip = android.content.ClipData.newUri(ctx.contentResolver, "bolo", uris[0])
+                        for (u in uris.drop(1)) clip.addItem(android.content.ClipData.Item(u))
+                        i.clipData = clip
+                    }
+                    if (phone.isNotEmpty()) i.putExtra("jid", "$phone@s.whatsapp.net")
+                    i.setPackage(pkg)
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(i)
+                    result.success(true)
+                } catch (e: Exception) { result.success(false) }
+            }
+            // लिखा हुआ पढ़कर सुनाएँ (फ़ोन की हिंदी आवाज़)
+            "tts" -> {
+                val t = call.argument<String>("t") ?: ""
+                withTts { tts?.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "bolo") }
+                result.success(true)
+            }
+            "ttsStop" -> { try { tts?.stop() } catch (e: Exception) {}; result.success(true) }
+            // लिखे से आवाज़ की फ़ाइल
+            "ttsFile" -> {
+                val t = call.argument<String>("t") ?: ""
+                val path = call.argument<String>("p") ?: ""
+                var done = false
+                withTts {
+                    val e = tts
+                    if (e == null || !ttsReady) { if (!done) { done = true; result.success(null) }; return@withTts }
+                    e.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(id: String?) {}
+                        override fun onDone(id: String?) { if (id == "boloFile") main.post { if (!done) { done = true; result.success(path) } } }
+                        @Deprecated("old") override fun onError(id: String?) { main.post { if (!done) { done = true; result.success(null) } } }
+                    })
+                    val r = if (Build.VERSION.SDK_INT >= 21) e.synthesizeToFile(t, Bundle(), java.io.File(path), "boloFile") else -1
+                    if (r != android.speech.tts.TextToSpeech.SUCCESS && !done) { done = true; result.success(null) }
                 }
             }
             "remSync" -> {

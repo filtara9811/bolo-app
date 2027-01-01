@@ -46,3 +46,7 @@ android {
         minSdk = 21
     }
 }
+
+dependencies {
+    implementation("androidx.core:core:1.12.0")
+}

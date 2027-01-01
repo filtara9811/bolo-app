@@ -14,6 +14,7 @@ import 'holder.dart';
 import 'bill.dart';
 import 'keep_alive.dart';
 import 'khata_data.dart';
+import 'khata_more.dart';
 import 'wallet.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -199,13 +200,14 @@ class _HomeTabState extends State<HomeTab> with SingleTickerProviderStateMixin {
                 ),
                 FilledButton.icon(
                   onPressed: () async {
-                    final r = c.rems.firstWhere((r) {
+                    final n = DateTime.now();
+                    final r = c.rems.where((r) {
                       final d = DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt());
-                      final n = DateTime.now();
                       return d.year == n.year && d.month == n.month && d.day == n.day;
-                    }, orElse: () => {'m': ''});
-                    final msg = '${r['m'] ?? ''}'.isEmpty ? Khata.defaultMsg(c, shop, upi) : '${r['m']}';
-                    await launchUrl(Uri.parse(Khata.waLink(c, msg)), mode: LaunchMode.externalApplication);
+                    }).firstOrNull;
+                    final kk = await Khata.load();
+                    final cc = kk.list.where((x) => x.id == c.id).firstOrNull;
+                    if (cc != null && context.mounted) await sendReminder(context, kk, cc, r);
                   },
                   style: FilledButton.styleFrom(backgroundColor: Color(0xFF1F8A4C), foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
                   icon: Icon(Icons.send_rounded, size: 16),
