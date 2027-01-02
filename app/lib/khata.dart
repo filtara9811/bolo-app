@@ -987,10 +987,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
   }
 
-  String get _phone91 {
-    final p = c.phone.replaceAll(RegExp(r'\D'), '');
-    return p.length == 10 ? '91$p' : p;
-  }
+  String get _phone91 => Khata.waNum(c.phone);
 
   Future<void> _remind() async {
     final w = await Wallet.load();

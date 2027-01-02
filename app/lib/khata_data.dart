@@ -369,9 +369,15 @@ class Khata {
               ? 'नमस्ते ${c.name} जी 🙏\n$shop के हिसाब में आपके *${rs(-c.bal)}* हमारी तरफ़ जमा हैं।\nधन्यवाद — $shop'
               : 'नमस्ते ${c.name} जी 🙏\n$shop में आपका हिसाब बराबर है। धन्यवाद 🙏';
 
+  /// WhatsApp वाला नंबर: 91 + 10 अंक ('' = नंबर नहीं/ग़लत)
+  static String waNum(String phone) {
+    var p = phone.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0+'), '');
+    if (p.length == 10) p = '91$p';
+    return p.length >= 11 ? p : '';
+  }
+
   static String waLink(KCustomer c, String msg) {
-    final p = c.phone.replaceAll(RegExp(r'\D'), '');
-    final ph = p.length == 10 ? '91$p' : p;
+    final ph = waNum(c.phone);
     return ph.isEmpty ? 'https://wa.me/?text=${Uri.encodeComponent(msg)}' : 'https://wa.me/$ph?text=${Uri.encodeComponent(msg)}';
   }
 

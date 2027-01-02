@@ -1259,8 +1259,15 @@ Future<bool> sendReminder(BuildContext? context, Khata k, KCustomer c, Map<Strin
   final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
   final msg = '${r?['m'] ?? ''}'.isEmpty ? Khata.defaultMsg(c, shop, w.cur?.upi ?? '') : '${r!['m']}';
   final att = [for (final a in ((r?['a'] as List?) ?? [])) Map<String, dynamic>.from(a as Map)];
-  final ph0 = c.phone.replaceAll(RegExp(r'\D'), '');
-  final ph = ph0.length == 10 ? '91$ph0' : ph0;
+  // नंबर नहीं तो WhatsApp पूरी लिस्ट खोलता है — पहले नंबर लें
+  if (Khata.waNum(c.phone).isEmpty) {
+    if (context == null || !context.mounted) return false;
+    final p = await askPhone(context, c);
+    if (p == null) return false;
+    c.phone = p;
+    await k.save();
+  }
+  final ph = Khata.waNum(c.phone);
   final tmp = Directory('${(await getTemporaryDirectory()).path}/remshare');
   if (await tmp.exists()) await tmp.delete(recursive: true);
   await tmp.create(recursive: true);
@@ -1338,6 +1345,53 @@ Future<bool> sendReminder(BuildContext? context, Khata k, KCustomer c, Map<Strin
     await MsgCount.add();
   }
   return ok;
+}
+
+/// ग्राहक का मोबाइल नंबर माँगें (लिखें या फ़ोन के संपर्क से)
+Future<String?> askPhone(BuildContext context, KCustomer c) async {
+  final t = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) {
+        final ok = Khata.waNum(t.text).isNotEmpty;
+        return AlertDialog(
+          backgroundColor: B.panel,
+          title: Text('📱 ${c.name} ${L('का नंबर', '— phone number')}', style: TextStyle(color: B.gold2, fontSize: 17)),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(L('नंबर नहीं है, इसलिए WhatsApp सबकी लिस्ट खोल देता है। नंबर डालें — फिर सीधे इन्हीं की चैट खुलेगी।', 'No number saved, so WhatsApp shows the whole list. Add it to open their chat directly.'),
+                style: TextStyle(color: B.dim, fontSize: 12.5, height: 1.4)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: t,
+              autofocus: true,
+              keyboardType: TextInputType.phone,
+              style: TextStyle(color: B.txt, fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: 1),
+              decoration: InputDecoration(hintText: '98XXXXXXXX', prefixText: '+91  ', filled: true, fillColor: B.panel2, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none)),
+              onChanged: (_) => set(() {}),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () async {
+                final r = await Native.pickContact();
+                if (r != null && r.$2.isNotEmpty) set(() => t.text = r.$2);
+              },
+              icon: const Icon(Icons.contacts_outlined, size: 18),
+              label: Text(L('फ़ोन के संपर्क से चुनें', 'Pick from contacts')),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: Text(L('रहने दें', 'Cancel'), style: TextStyle(color: B.dim))),
+            FilledButton(
+              onPressed: ok ? () => Navigator.pop(d, Khata.waNum(t.text).substring(Khata.waNum(t.text).length - 10)) : null,
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1F8A4C)),
+              child: Text(L('सेव करके भेजें', 'Save & send')),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 String _attName(String k) => switch (k) {
