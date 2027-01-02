@@ -74,6 +74,15 @@ class ReminderReceiver : BroadcastReceiver() {
                 t = if (rep > 0) t + rep else java.util.Calendar.getInstance().apply { timeInMillis = t; add(java.util.Calendar.MONTH, 1) }.timeInMillis
                 n++
             }
+            // घंटे वाली याद: रात 9 से सुबह 9 तक नहीं
+            if (rep in 1 until 86400000L) {
+                var k = 0
+                while (k < 48) {
+                    val h = java.util.Calendar.getInstance().apply { timeInMillis = t }.get(java.util.Calendar.HOUR_OF_DAY)
+                    if (h in 9..20) break
+                    t += rep; k++
+                }
+            }
             return t
         }
 

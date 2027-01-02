@@ -1244,15 +1244,19 @@ class _CustomerScreenState extends State<CustomerScreen> {
                       : Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: Row(children: [
-                            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(b >= 0 ? L('कुल बाकी (लेने हैं)', 'Total due (to get)') : L('कुल (देने हैं)', 'Total (to give)'), style: TextStyle(color: B.dim, fontSize: 11.5)),
-                              Text(rs(b.abs()), style: TextStyle(color: b > 0 ? _red : (b < 0 ? _green : B.dim), fontSize: 21, fontWeight: FontWeight.w800)),
-                              if (c.upcoming.isNotEmpty)
-                                Text('🔔 ${L('याद', 'Reminder')}: ${c.upcoming.take(3).map((r) => _d(DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt()))).join(', ')}${c.sent.isNotEmpty ? ' · ✓ ${c.sent.length} ${L('भेजी', 'sent')}' : ''}', style: TextStyle(color: B.gold2, fontSize: 11))
-                              else if (c.promise > 0 && b > 0)
-                                Text('वादा: ${_d(DateTime.fromMillisecondsSinceEpoch(c.promise))}', style: TextStyle(color: B.gold2, fontSize: 11)),
-                            ]),
-                            const Spacer(),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(b >= 0 ? L('कुल बाकी (लेने हैं)', 'Total due (to get)') : L('कुल (देने हैं)', 'Total (to give)'), style: TextStyle(color: B.dim, fontSize: 11.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                Text(rs(b.abs()), style: TextStyle(color: b > 0 ? _red : (b < 0 ? _green : B.dim), fontSize: 21, fontWeight: FontWeight.w800)),
+                                if (c.upcoming.isNotEmpty)
+                                  GestureDetector(
+                                    onTap: _reminders,
+                                    child: Text(_remLine(), style: TextStyle(color: B.gold2, fontSize: 11, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  )
+                                else if (c.promise > 0 && b > 0)
+                                  Text('वादा: ${_d(DateTime.fromMillisecondsSinceEpoch(c.promise))}', style: TextStyle(color: B.gold2, fontSize: 11)),
+                              ]),
+                            ),
                             _act(Icons.chat_outlined, _remind, wa: true),
                             _act(Icons.qr_code_2_rounded, _sendQr),
                             _act(Icons.call_outlined, c.phone.isEmpty ? null : _call),
@@ -1375,18 +1379,30 @@ class _CustomerScreenState extends State<CustomerScreen> {
     setState(() {});
   }
 
+  /// 🔔 अगली याद — एक छोटी लाइन
+  String _remLine() {
+    final r = c.upcoming.first;
+    if (KCustomer.paused(r)) return '⏸ ${L('याद रुकी है', 'Reminder paused')}';
+    final t = DateTime.fromMillisecondsSinceEpoch(KCustomer.remAt(r));
+    final n = DateTime.now();
+    final day = DateTime(t.year, t.month, t.day).difference(DateTime(n.year, n.month, n.day)).inDays;
+    final ds = day == 0 ? L('आज', 'Today') : day == 1 ? L('कल', 'Tomorrow') : _d(t);
+    final rp = KCustomer.isRep(r) ? ' · 🔁 ${KCustomer.repLabel('${r['rp']}')}' : '';
+    return '🔔 $ds ${hhmm(t)}$rp${c.sent.isNotEmpty ? ' · ✓${c.sent.length}' : ''}';
+  }
+
   Widget _act(IconData i, VoidCallback? onTap, {bool wa = false, bool gold = false}) => Padding(
-        padding: const EdgeInsets.only(left: 7),
+        padding: const EdgeInsets.only(left: 5),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Opacity(
             opacity: onTap == null ? 0.35 : 1,
             child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: wa ? _waBg : B.panel2, borderRadius: BorderRadius.circular(12), border: gold ? Border.all(color: B.gold, width: 1.4) : null),
-              child: Icon(i, size: 19, color: wa ? _waFg : B.gold2),
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(color: wa ? _waBg : B.panel2, borderRadius: BorderRadius.circular(11), border: gold ? Border.all(color: B.gold, width: 1.4) : null),
+              child: Icon(i, size: 18, color: wa ? _waFg : B.gold2),
             ),
           ),
         ),

@@ -69,23 +69,47 @@ class KCustomer {
 
   /// आने वाली / आज की याद (बीती हुई नहीं)
   // ── बार-बार वाली याद: r['rp'] = h1/h3/h6/d/w/m, r['on'] == false = बंद ──
-  static const repOpts = ['h1', 'h3', 'h6', 'd', 'w', 'm'];
-  static bool isRep(Map r) => r['rp'] != null && r['on'] != false;
+  static const repOpts = ['ms', 'd', 'h3', 'w', 'm'];
+  static bool isRep(Map r) => r['rp'] != null && r['on'] != false && r['ps'] != true;
+  static bool paused(Map r) => r['ps'] == true;
   static int repIv(String rp) => switch (rp) {
         'h1' => 3600000,
         'h3' => 3 * 3600000,
         'h6' => 6 * 3600000,
-        'd' => 86400000,
+        'd' || 'ms' => 86400000,
         'w' => 7 * 86400000,
         _ => 0, // महीना
       };
 
-  /// अब तक की आख़िरी बारी (अभी शुरू नहीं हुई तो null)
-  static int? repPrev(Map r, int now) {
+  /// एक याद की कड़ियाँ: (शुरुआत, अंतर) — सुबह-शाम में दो
+  static List<(int, int)> _series(Map r) {
     final t0 = (r['t'] as num).toInt();
+    final rp = '${r['rp']}';
+    if (rp != 'ms') return [(t0, repIv(rp))];
+    final d = DateTime.fromMillisecondsSinceEpoch(t0);
+    final ev = (r['t2'] as num?)?.toInt() ?? 18 * 60;
+    var e = DateTime(d.year, d.month, d.day, ev ~/ 60, ev % 60).millisecondsSinceEpoch;
+    if (e < t0) e += 86400000;
+    return [(t0, 86400000), (e, 86400000)];
+  }
+
+  static bool _night(int t) {
+    final h = DateTime.fromMillisecondsSinceEpoch(t).hour;
+    return h < 9 || h >= 21;
+  }
+
+  static int? _prev1(int t0, int iv, int now) {
     if (now < t0) return null;
-    final iv = repIv('${r['rp']}');
-    if (iv > 0) return t0 + ((now - t0) ~/ iv) * iv;
+    if (iv > 0) {
+      var p = t0 + ((now - t0) ~/ iv) * iv;
+      if (iv < 86400000) {
+        var n = 0;
+        while (_night(p) && p - iv >= t0 && n++ < 48) {
+          p -= iv;
+        }
+      }
+      return p;
+    }
     final d = DateTime.fromMillisecondsSinceEpoch(t0);
     var p = t0;
     for (var i = 1; i < 600; i++) {
@@ -96,12 +120,18 @@ class KCustomer {
     return p;
   }
 
-  /// अगली बारी
-  static int repNext(Map r, int now) {
-    final t0 = (r['t'] as num).toInt();
+  static int _next1(int t0, int iv, int now) {
     if (now < t0) return t0;
-    final iv = repIv('${r['rp']}');
-    if (iv > 0) return repPrev(r, now)! + iv;
+    if (iv > 0) {
+      var t = t0 + ((now - t0) ~/ iv + 1) * iv;
+      if (iv < 86400000) {
+        var n = 0;
+        while (_night(t) && n++ < 48) {
+          t += iv; // घंटे वाली: रात 9 से सुबह 9 नहीं
+        }
+      }
+      return t;
+    }
     final d = DateTime.fromMillisecondsSinceEpoch(t0);
     for (var i = 1; i < 600; i++) {
       final n = DateTime(d.year, d.month + i, d.day, d.hour, d.minute).millisecondsSinceEpoch;
@@ -110,7 +140,24 @@ class KCustomer {
     return t0;
   }
 
+  /// अब तक की आख़िरी बारी (अभी शुरू नहीं हुई तो null)
+  static int? repPrev(Map r, int now) {
+    int? best;
+    for (final (t0, iv) in _series(r)) {
+      final p = _prev1(t0, iv, now);
+      if (p != null && (best == null || p > best)) best = p;
+    }
+    return best;
+  }
+
+  /// अगली बारी
+  static int repNext(Map r, int now) => _series(r).map((x) => _next1(x.$1, x.$2, now)).reduce((a, b) => a < b ? a : b);
+
+  /// फ़ोन के अलार्म: (शुरुआत/अगली, अंतर)
+  static List<(int, int)> repAlarms(Map r, int now) => [for (final (t0, iv) in _series(r)) (_next1(t0, iv, now), iv == 0 ? -1 : iv)];
+
   static String repLabel(String? rp) => switch (rp) {
+        'ms' => L('सुबह-शाम', 'Morning & evening'),
         'h1' => L('हर घंटे', 'Hourly'),
         'h3' => L('हर 3 घंटे', 'Every 3h'),
         'h6' => L('हर 6 घंटे', 'Every 6h'),
@@ -151,7 +198,7 @@ class KCustomer {
       if (p != null && _same(p, n)) return r;
     }
     for (final r in rems) {
-      if (isRep(r)) continue;
+      if (isRep(r) || paused(r)) continue;
       if (_same((r['t'] as num).toInt(), n)) return r;
     }
     return null;
@@ -338,19 +385,22 @@ class Khata {
       final now = DateTime.now().millisecondsSinceEpoch;
       for (final c in list) {
         for (final r in c.upcoming) {
+          if (KCustomer.paused(r)) continue;
           final rep = KCustomer.isRep(r);
           final t0 = (r['t'] as num).toInt();
-          final t = rep ? KCustomer.repNext(r, now) : t0;
           final msg = '${r['m'] ?? ''}'.isEmpty ? defaultMsg(c, shop, upi) : '${r['m']}';
           final files = ((r['a'] as List?)?.isNotEmpty ?? false) || r['v'] == true;
-          l.add({
-            'id': (c.id.hashCode ^ t0).abs() % 2000000000,
-            't': t,
-            'rep': rep ? (KCustomer.repIv('${r['rp']}') == 0 ? -1 : KCustomer.repIv('${r['rp']}')) : 0,
-            'title': '${rep ? '🔁' : '🔔'} ${c.name} को याद दिलाना है',
-            'text': '${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'} · संदेश${files ? ' + QR/आवाज़/फ़ाइल' : ''} तैयार — दबाएँ',
-            'wa': (files || rep) ? 'bolo:${c.id}|$t0' : waLink(c, msg),
-          });
+          final al = rep ? KCustomer.repAlarms(r, now) : [(t0, 0)];
+          for (var j = 0; j < al.length; j++) {
+            l.add({
+              'id': ((c.id.hashCode ^ t0).abs() + j * 7919) % 2000000000,
+              't': al[j].$1,
+              'rep': al[j].$2,
+              'title': '${rep ? '🔁' : '🔔'} ${c.name} को याद दिलाना है',
+              'text': '${rs(c.bal.abs())} ${c.bal >= 0 ? 'बाकी' : 'देने हैं'} · संदेश${files ? ' + QR/आवाज़/फ़ाइल' : ''} तैयार — दबाएँ',
+              'wa': (files || rep) ? 'bolo:${c.id}|$t0' : waLink(c, msg),
+            });
+          }
         }
       }
       await Native.remSync(l);

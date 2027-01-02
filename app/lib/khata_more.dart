@@ -92,7 +92,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
     month = DateTime(n.year, n.month);
     for (final r in c.upcoming) {
       final t = DateTime.fromMillisecondsSinceEpoch((r['t'] as num).toInt());
-      sel[_key(t)] = {'h': t.hour, 'mi': t.minute, 'm': '${r['m'] ?? ''}', 'a': [for (final a in (r['a'] as List? ?? [])) Map<String, dynamic>.from(a as Map)], 'v': r['v'] == true, if (r['sent'] != null) 'sent': r['sent'], if (r['rp'] != null) 'rp': r['rp'], if (r['on'] == false) 'on': false};
+      sel[_key(t)] = {'h': t.hour, 'mi': t.minute, 'm': '${r['m'] ?? ''}', 'a': [for (final a in (r['a'] as List? ?? [])) Map<String, dynamic>.from(a as Map)], 'v': r['v'] == true, if (r['sent'] != null) 'sent': r['sent'], if (r['rp'] != null) 'rp': r['rp'], if (r['on'] == false) 'on': false, if (r['ps'] == true) 'ps': true, if (r['t2'] != null) 't2': r['t2']};
     }
     Wallet.load().then((w) {
       final shop = w.cur?.name.isNotEmpty == true ? w.cur!.name : 'हमारी दुकान';
@@ -163,6 +163,8 @@ class _ReminderSheetState extends State<ReminderSheet> {
           if (e.value['sent'] != null) 'sent': e.value['sent'],
           if (e.value['rp'] != null) 'rp': e.value['rp'],
           if (e.value['on'] == false) 'on': false,
+          if (e.value['ps'] == true) 'ps': true,
+          if (e.value['t2'] != null) 't2': e.value['t2'],
         }
     ];
     await widget.k.save();
@@ -226,80 +228,100 @@ class _ReminderSheetState extends State<ReminderSheet> {
         ),
       );
 
-  // ── 🔁 बार-बार भेजें ──
-  Widget _repeat() {
+  // ── ⋮ मेनू: बार-बार भेजें / रोकें / हटाएँ ──
+  Future<void> _repMenu() async {
+    if (active == null || !sel.containsKey(active)) {
+      if (sel.isEmpty) return;
+      setState(() => _activate((sel.keys.toList()..sort()).first));
+    }
     final m = sel[active]!;
-    final on = m['rp'] != null && m['on'] != false;
     const blue = Color(0xFF2E5FA8);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 6, 6, 10),
-      decoration: BoxDecoration(
-        color: on ? blue.withValues(alpha: 0.10) : B.panel2,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: on ? blue : B.line),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(Icons.repeat_rounded, size: 20, color: on ? blue : B.gold2),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Text(L('बार-बार भेजें', 'Repeat'), style: TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 13)),
+    final cur = m['rp'] != null && m['on'] != false ? '${m['rp']}' : '';
+    String hm(int min) => hhmm(DateTime(2000, 1, 1, min ~/ 60, min % 60));
+    final mor = (m['h'] as int) * 60 + (m['mi'] as int);
+    final ev = (m['t2'] as int?) ?? 18 * 60;
+    Widget item(String v, String icon, String t, String sub) => ListTile(
+          dense: true,
+          tileColor: cur == v ? blue.withValues(alpha: 0.08) : null,
+          leading: Text(icon, style: const TextStyle(fontSize: 20)),
+          title: Text(t, style: TextStyle(color: B.txt, fontWeight: FontWeight.w700, fontSize: 14)),
+          subtitle: sub.isEmpty ? null : Text(sub, style: TextStyle(color: B.dim, fontSize: 11.5)),
+          trailing: cur == v ? const Icon(Icons.check_rounded, color: blue) : null,
+          onTap: () => Navigator.pop(context, v),
+        );
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: B.panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (d) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+              child: Row(children: [
+                Text(L('बार-बार भेजें', 'Repeat'), style: TextStyle(color: B.gold2, fontWeight: FontWeight.w800, fontSize: 15)),
                 const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFE9C46A), Color(0xFFB8862B)]), borderRadius: BorderRadius.circular(6)),
-                  child: Text(L('⭐ प्रीमियम', '⭐ Premium'), style: const TextStyle(color: Color(0xFF2A1E08), fontSize: 9.5, fontWeight: FontWeight.w800)),
-                ),
+                Text(L('⭐ प्रीमियम', '⭐ Premium'), style: const TextStyle(color: Color(0xFFB8862B), fontSize: 11, fontWeight: FontWeight.w800)),
               ]),
-              Text(on ? '${KCustomer.repLabel('${m['rp']}')} ${L('अपने आप सूचना आएगी', 'you get a notification')}' : L('एक ही बार · चालू करें तो घंटे/रोज़/हफ़्ते/महीने', 'Once · turn on for hourly/daily/weekly/monthly'),
-                  style: TextStyle(color: B.dim, fontSize: 11)),
-            ]),
-          ),
-          Switch(
-            value: on,
-            activeColor: blue,
-            onChanged: (v) => setState(() {
-              if (v) {
-                m['rp'] ??= 'd';
-                m.remove('on');
-              } else {
-                m['on'] = false;
-              }
-            }),
-          ),
-        ]),
-        if (on) ...[
-          const SizedBox(height: 4),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final o in KCustomer.repOpts)
-              ChoiceChip(
-                label: Text(KCustomer.repLabel(o)),
-                selected: m['rp'] == o,
-                showCheckmark: false,
-                selectedColor: blue,
-                backgroundColor: B.panel,
-                side: BorderSide(color: m['rp'] == o ? blue : B.line),
-                labelStyle: TextStyle(color: m['rp'] == o ? Colors.white : B.txt, fontWeight: FontWeight.w700, fontSize: 12),
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) => setState(() => m['rp'] = o),
-              ),
+            ),
+            item('ms', '🌅', L('सुबह-शाम, रोज़', 'Morning & evening'), '${hm(mor)} · ${hm(ev)}'),
+            item('d', '☀️', L('रोज़ एक बार', 'Once a day'), hm(mor)),
+            item('h3', '⏱️', L('हर 3 घंटे', 'Every 3 hours'), L('सिर्फ़ दिन में (सुबह 9 से रात 9)', 'Daytime only (9 to 9)')),
+            item('w', '📅', L('हर हफ़्ते', 'Weekly'), ''),
+            item('m', '🗓️', L('हर महीने', 'Monthly'), ''),
+            item('once', '1️⃣', L('सिर्फ़ एक बार', 'Only once'), ''),
+            item('time', '🕐', L('सुबह का समय बदलें…', 'Change morning time…'), hm(mor)),
+            if (cur == 'ms') item('time2', '🌇', L('शाम का समय बदलें…', 'Change evening time…'), hm(ev)),
+            Divider(color: B.line, height: 10),
+            item(m['ps'] == true ? 'resume' : 'pause', m['ps'] == true ? '▶️' : '⏸️', m['ps'] == true ? L('फिर चालू करें', 'Resume') : L('याद रोकें', 'Pause'), m['ps'] == true ? '' : L('बाद में फिर चालू कर सकते हैं', 'Resume any time')),
+            ListTile(
+              dense: true,
+              leading: const Text('🗑️', style: TextStyle(fontSize: 20)),
+              title: Text(L('सारी याद हटाएँ', 'Delete all reminders'), style: const TextStyle(color: Color(0xFFC0392B), fontWeight: FontWeight.w700, fontSize: 14)),
+              onTap: () => Navigator.pop(d, 'del'),
+            ),
+            const SizedBox(height: 6),
           ]),
-        ],
-        const SizedBox(height: 8),
-        // गिनती
-        Row(children: [
-          Icon(Icons.mark_chat_read_outlined, size: 16, color: B.gold2),
+        ),
+      ),
+    );
+    if (v == null || !mounted) return;
+    if (v == 'time') return _time();
+    if (v == 'time2') {
+      final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: ev ~/ 60, minute: ev % 60));
+      if (t != null) setState(() => m['t2'] = t.hour * 60 + t.minute);
+      return;
+    }
+    setState(() {
+      switch (v) {
+        case 'once':
+          m['on'] = false;
+        case 'pause':
+          m['ps'] = true;
+        case 'resume':
+          m.remove('ps');
+        case 'del':
+          sel.clear();
+          active = null;
+        default:
+          m['rp'] = v;
+          m.remove('on');
+          m.remove('ps');
+      }
+    });
+  }
+
+  Widget _repeat() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Row(children: [
+          Icon(Icons.mark_chat_read_outlined, size: 15, color: B.gold2),
           const SizedBox(width: 6),
           Expanded(
-            child: Text('${c.name} ${L('को अब तक', 'sent')} ${c.sent.length} ${L('बार भेजा', 'times')}  ·  ${L('इस महीने कुल', 'this month')} ${cnt.$1}',
-                style: TextStyle(color: B.txt, fontSize: 11.5, fontWeight: FontWeight.w600)),
+            child: Text('${L('अब तक', 'Sent')} ${c.sent.length} ${L('बार भेजा', 'times')}  ·  ${L('इस महीने कुल', 'this month')} ${cnt.$1}',
+                style: TextStyle(color: B.dim, fontSize: 11.5, fontWeight: FontWeight.w600)),
           ),
         ]),
-      ]),
-    );
-  }
+      );
 
   Widget _orderHint() {
     final m = sel[active]!;
@@ -631,7 +653,8 @@ class _ReminderSheetState extends State<ReminderSheet> {
                 textAlign: TextAlign.center, style: TextStyle(color: B.dim, fontSize: 12)),
             if (keys.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Wrap(spacing: 6, runSpacing: 6, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final k in keys)
                   GestureDetector(
                     onTap: () => setState(() => _activate(k)),
@@ -648,6 +671,32 @@ class _ReminderSheetState extends State<ReminderSheet> {
                       ),
                     ),
                   ),
+                if (active != null && sel.containsKey(active) && (sel[active]!['rp'] != null && sel[active]!['on'] != false || sel[active]!['ps'] == true))
+                  GestureDetector(
+                    onTap: _repMenu,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2E5FA8).withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFF2E5FA8)),
+                      ),
+                      child: Text(sel[active]!['ps'] == true ? '⏸ ${L('रुकी है', 'Paused')}' : '🔁 ${KCustomer.repLabel('${sel[active]!['rp']}')}',
+                          style: const TextStyle(color: Color(0xFF2E5FA8), fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+              ])),
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: _repMenu,
+                customBorder: const CircleBorder(),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(color: B.panel2, shape: BoxShape.circle, border: Border.all(color: B.gold, width: 1.3)),
+                  child: Icon(Icons.more_vert_rounded, size: 20, color: B.gold2),
+                ),
+              ),
               ]),
             ],
             if (active != null && sel.containsKey(active)) ...[
